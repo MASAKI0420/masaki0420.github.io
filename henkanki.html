@@ -118,15 +118,17 @@ textarea::placeholder{color:#8a8a8a}
   <!-- ========== TJA → osu! ========== -->
   <section id="pane-t2o" role="tabpanel" aria-labelledby="tab-t2o" hidden>
     <h2>TJA to osu! Converter (Output: .osz) <button type="button" class="reload" id="t-reload">新規作成</button></h2>
-    <div class="grid g3">
+    <div class="grid g4">
       <div class="field"><span class="lbl">1. TJAファイル (.tja / .zip)</span>
         <div class="drop" data-slot="tja" data-accept=".tja,.zip"><button type="button" class="pick">ファイルを選択</button><div class="or">またはここにドロップ</div><div class="name">未選択</div></div></div>
       <div class="field"><span class="lbl">2. 音楽ファイル</span>
         <div class="drop" data-slot="taudio" data-accept=".mp3,.ogg,.wav"><button type="button" class="pick">ファイルを選択</button><div class="or">またはここにドロップ</div><div class="name">なし</div></div></div>
-      <div class="field"><span class="lbl">3. 背景画像/動画</span>
-        <div class="drop" data-slot="bg" data-accept=".jpg,.jpeg,.png,.mp4,.avi,.flv,.webm"><button type="button" class="pick">ファイルを選択</button><div class="or">またはここにドロップ</div><div class="name">なし</div></div></div>
+      <div class="field"><span class="lbl">3. 背景画像 (.jpg/.png)</span>
+        <div class="drop" data-slot="bgimg" data-accept=".jpg,.jpeg,.png"><button type="button" class="pick">ファイルを選択</button><div class="or">またはここにドロップ</div><div class="name">なし</div></div></div>
+      <div class="field"><span class="lbl">4. 背景動画 (.mp4)</span>
+        <div class="drop" data-slot="bgvid" data-accept=".mp4,.webm,.avi,.flv"><button type="button" class="pick">ファイルを選択</button><div class="or">またはここにドロップ</div><div class="name">なし</div></div></div>
     </div>
-    <div class="field" id="t-file-wrap" hidden style="margin-bottom:22px"><span>変換するTJA（zip 内）</span><select id="t-file"></select></div>
+    <div class="field" id="t-file-wrap" hidden style="margin-bottom:22px"><span>変換するTJA（zip 内）</span><select id="t-file"></select><label class="editchk" style="margin-top:8px"><input type="checkbox" id="t-all" checked>zip内の全てのTJAの全難易度をまとめて .osz にする</label></div>
     <label class="field" id="t-ver-wrap" hidden style="margin-bottom:22px"><span>バージョン名（難易度名・例: Hinos' Oni）</span><input type="text" id="t-ver" placeholder="Oni"></label>
     <div class="editor-head">
       <span class="lblrow"><span class="lbl">osu! プレビュー・編集</span><label class="editchk"><input type="checkbox" id="t-edit">編集可能</label></span>
@@ -138,6 +140,8 @@ textarea::placeholder{color:#8a8a8a}
     <textarea id="t-out" spellcheck="false" placeholder="TJAファイルを読み込むとここに変換結果が表示されます..."></textarea>
     <ul class="msgs" id="t-msgs"></ul>
     <div class="save">
+      <label class="field"><span>Title（英数字の曲名）</span><input type="text" id="t-title" placeholder="Title"></label>
+      <label class="field"><span>TitleUnicode（日本語などの曲名）</span><input type="text" id="t-titleu" placeholder="TitleUnicode"></label>
       <label class="field"><span>保存するファイル名 (.osz)</span><input type="text" id="t-name" placeholder="ファイル名 (自動入力)"></label>
       <div class="opts" id="t-vid-wrap" hidden><label>動画 <select id="t-vid"><option value="yes">あり（.oszに入れる）</option><option value="no">なし（入れない）</option></select></label></div>
       <button type="button" class="dl" id="t-dl" disabled>.osz をダウンロード</button>
@@ -300,7 +304,7 @@ function parseTJA(text){
     let line=raw.trim();
     if(!inChart){if(!line||line.startsWith('//'))continue;
       if(/^#START/i.test(line)){inChart=true;body=[];arg=line.slice(6).trim().toUpperCase();continue;}
-      const m=line.match(/^([A-Za-z0-9]+)\s*:(.*)$/);if(m)hdr[m[1].toUpperCase()]=m[2].trim();continue;}
+      const m=line.match(/^([A-Za-z0-9]+)\s*:(.*)$/);if(m)hdr[m[1].toUpperCase()]=m[2].replace(/\s+\/\/.*$/,'').trim();continue;}
     const ci=line.indexOf('//');if(ci>=0)line=line.slice(0,ci).trim();if(!line)continue;
     if(/^#END/i.test(line)){inChart=false;if(arg!=='P2')charts.push({hdr:{...hdr},lines:body});
       for(const k of ['BALLOON','BALLOONNOR','BALLOONEXP','BALLOONMAS'])delete hdr[k];continue;}
@@ -451,7 +455,7 @@ BALLOON:6
 3000,
 #END
 `;
-const F={osu:null,oaudio:null,oimage:null,ovideo:null,tja:null,taudio:null,bg:null}; // {name,data(ArrayBuffer)}
+const F={osu:null,oaudio:null,oimage:null,ovideo:null,tja:null,taudio:null,bgimg:null,bgvid:null}; // {name,data(ArrayBuffer)}
 const O={osus:[],osz:new Map(),vid:new Map(),img:new Map(),edited:false};
 const T={verOv:{},parsed:null,outs:[],cur:0,tjas:[],za:new Map(),zv:new Map(),zi:new Map()};
 let DL=null;const inViewer=!!(window.claude&&window.claude.use);
@@ -474,7 +478,7 @@ let pickSlot=null;
 document.querySelectorAll('.drop').forEach(z=>{
   z.addEventListener('click',()=>{pickSlot=z.dataset.slot;
     // スマホでは画像/動画の accept を外し、写真ライブラリではなく「ファイルから選択」で開く
-    const media=['oimage','ovideo','bg'].includes(pickSlot)&&(navigator.maxTouchPoints>0||'ontouchstart' in window||matchMedia('(pointer:coarse)').matches);
+    const media=['oimage','ovideo','bgimg','bgvid'].includes(pickSlot)&&(navigator.maxTouchPoints>0||'ontouchstart' in window||matchMedia('(pointer:coarse)').matches);
     // 画像/動画の種類を指定するとカメラ選択が出るため、写真系でない拡張子を指定（全ファイルが表示される）
     $('picker').accept=media?'.osu,.osz,.tja':z.dataset.accept;$('picker').click();}); // 点線の内側ならどこをタッチしても選択できる
   ['dragenter','dragover'].forEach(e=>z.addEventListener(e,ev=>{ev.preventDefault();z.classList.add('over');}));
@@ -613,43 +617,50 @@ function tBg(){ // 「動画 なし」を選んでいるときは動画を除く
 function tBgAll(){ // zip 内の動画・画像を優先。無ければ外部の背景
   const h=T.parsed?T.parsed.hdr:{},out=[];
   const pick=(m,w)=>{w=(w||'').toLowerCase();for(const [n,d] of m)if(n.toLowerCase()===w)return{name:n,data:d};return null;};
-  if(T.zv.size){const f=T.zv.entries().next().value;out.push(pick(T.zv,h.BGMOVIE)||{name:f[0],data:f[1]});}
-  if(T.zi.size){let im=pick(T.zi,h.BGIMAGE);if(!im)for(const [n,d] of T.zi)if(!im||d.byteLength>im.data.byteLength)im={name:n,data:d};out.push(im);}
-  return out.length?out:(F.bg?[F.bg]:[]);}
+  if(T.zv.size){const f=T.zv.entries().next().value;out.push(pick(T.zv,h.BGMOVIE)||{name:f[0],data:f[1]});}else if(F.bgvid)out.push(F.bgvid);
+  if(T.zi.size){let im=pick(T.zi,h.BGIMAGE);if(!im)for(const [n,d] of T.zi)if(!im||d.byteLength>im.data.byteLength)im={name:n,data:d};out.push(im);}else if(F.bgimg)out.push(F.bgimg);
+  return out;}
 function loadTja(it){
   clearErr('t');try{
     const p=parseTJA(decodeTJA(it.data));if(!p.charts.length)throw new Error('#START 〜 #END の譜面が見つかりません');
     T.parsed=p;T.cur=0;T.verOv={};
     $('t-branch').hidden=!p.charts.some(c=>c.branched);
     const h=p.hdr;$('t-name').value=safe(`${(h.SUBTITLE||'').replace(/^(--|\+\+)/,'')||'Unknown'} - ${h.TITLE||it.name.replace(/\.tja$/i,'')}`);
+    const asc=/^[\x20-\x7e]*$/.test(h.TITLE||'');$('t-title').value=asc?(h.TITLE||''):'';$('t-titleu').value=h.TITLE||'';
     convertT2O();
   }catch(e){T.parsed=null;T.outs=[];showErr('t','読み込めませんでした：'+e.message);msgs('t-msgs',[]);refreshButtons();}
 }
 function convertT2O(){
   const p=T.parsed;if(!p){refreshButtons();return;}
   const h=p.hdr,list=[];const title=h.TITLE||'',artist=(h.SUBTITLE||'').replace(/^(--|\+\+)/,'');const ascii=s=>/^[\x20-\x7e]*$/.test(s);
-  const meta={title,artist,titleR:ascii(title)?title:'',artistR:ascii(artist)?artist:'',creator:h.MAKER||'TJA',
+  const meta={title:tTitleU(h),artist,titleR:tTitleR(h),artistR:ascii(artist)?artist:'',creator:h.MAKER||'TJA',
     audio:tAudio()?tAudio().name:(h.WAVE||''),preview:isNaN(parseFloat(h.DEMOSTART))?-1:parseFloat(h.DEMOSTART)*1000};
   $('t-vid-wrap').hidden=!tBgAll().some(isVid);
   const bgs=tBg(),bgLines=bgs.map(b=>isVid(b)?`Video,0,"${b.name}"`:`0,0,"${b.name}",0,0`);
-  const au=tAudio(),zipAu=T.za.size>0,zipBg=T.zv.size>0||T.zi.size>0;
+  const au=tAudio(),zipAu=T.za.size>0,zipImg=T.zi.size>0,zipVid=T.zv.size>0;
   setZone('taudio',zipAu?au.name+'（zip内を使用）':(F.taudio?F.taudio.name:'なし'));
-  setZone('bg',zipBg?(bgs.length?bgs.map(b=>b.name).join(' / ')+'（zip内を使用）':'なし（動画なしを選択中）'):(F.bg?F.bg.name:'なし'));
-  const seen={};T.outs=[];let errT='';
-  try{
+  {const bi=bgs.find(b=>!isVid(b)),bv=bgs.find(isVid);
+   setZone('bgimg',bi?bi.name+(zipImg?'（zip内を使用）':''):'なし');
+   setZone('bgvid',bv?bv.name+(zipVid?'（zip内を使用）':''):(zipVid||F.bgvid?'なし（動画なしを選択中）':'なし'));}
+  const seen={};T.outs=[];let errT='';const failed=[];
+  {
     for(const c of p.charts){const n=(seen[c.course]=(seen[c.course]||0)+1);const def=OSU_VER[c.course]+(n>1?' '+n:'');const version=(T.verOv[T.outs.length]||'').trim()||def;
+      try{
       const tl=tjaTimeline(c,$('t-branch').value);
       let text=buildOsu(meta,tl,{version,od:DEF_OD[c.course],hp:c.course==='Easy'?4:c.course==='Normal'?5:6});
       if(bgLines.length)text=text.replace('//Background and Video events',()=>'//Background and Video events\r\n'+bgLines.join('\r\n'));
-      T.outs.push({prefix:`${meta.artistR||meta.artist} - ${meta.titleR||meta.title} (${meta.creator})`,version,def,level:c.level,label:`${version}（★${c.level}）`,text});}
-  }catch(e){errT='変換に失敗しました：'+e.message;}
+      T.outs.push({prefix:`${meta.artistR||meta.artist} - ${meta.titleR||meta.title} (${meta.creator})`,version,def,level:c.level,label:`${version}（★${c.level}）`,text});
+      }catch(e){failed.push(def+'：'+e.message);}}
+  }
+  if(failed.length)errT='変換できなかった難易度があります（他の難易度は変換済み）：'+failed.join(' / ');
   const sel=$('t-diff');sel.textContent='';T.outs.forEach((o,i)=>{const op=document.createElement('option');op.value=i;op.textContent=o.label;sel.appendChild(op);});
   sel.hidden=T.outs.length<2;if(T.cur>=T.outs.length)T.cur=0;sel.value=T.cur;
   clearErr('t');$('t-out').value=T.outs[T.cur]?T.outs[T.cur].text:'';$('t-ver-wrap').hidden=!T.outs.length;if(T.outs[T.cur])$('t-ver').value=T.outs[T.cur].version;if(errT)showErr('t',errT);
   if(T.outs.length)list.unshift({t:`変換しました：${T.outs.length} 難易度（${T.outs.map(o=>o.label).join('、')}）`,c:'ok'});
   if(p.charts.some(c=>/[79]/.test(c.lines.join(''))))list.push('風船の打数は osu! 側でスピナーの長さと OD から決まるため、元の BALLOON の値とは変わります。');
   if(zipAu&&F.taudio)list.push('zip 内に音楽があるため、2 で指定した音楽は使いません。');
-  if(zipBg&&F.bg)list.push('zip 内に動画・画像があるため、3 で指定した背景は使いません。');
+  if(zipImg&&F.bgimg)list.push('zip 内に画像があるため、3 で指定した画像は使いません。');
+  if(zipVid&&F.bgvid)list.push('zip 内に動画があるため、4 で指定した動画は使いません。');
   if(!au)list.push(h.WAVE?`音楽ファイル「${h.WAVE}」を 2 に入れると .osz に同梱します。`:'音楽ファイルを 2 に入れてください。');
   msgs('t-msgs',list);refreshButtons();
 }
@@ -660,12 +671,37 @@ $('t-ver').oninput=()=>{const o=T.outs[T.cur];if(!o)return;
   $('t-out').value=o.text;const op=$('t-diff').options[T.cur];if(op)op.textContent=o.label;};
 $('t-branch').onchange=convertT2O;$('t-vid').onchange=convertT2O;
 $('t-out').oninput=()=>{if(T.outs[T.cur])T.outs[T.cur].text=$('t-out').value;};
+function tTitleR(h){const v=$('t-title').value.trim();return v||(/^[\x20-\x7e]*$/.test(h.TITLE||'')?(h.TITLE||''):'');}
+function tTitleU(h){return $('t-titleu').value.trim()||h.TITLE||$('t-title').value.trim();}
+$('t-title').oninput=$('t-titleu').oninput=()=>{if(T.parsed)convertT2O();};
+function buildOutsFor(p){ // 他のTJAを同じ設定で変換（ダウンロード用）
+  const h=p.hdr,title=h.TITLE||'',artist=(h.SUBTITLE||'').replace(/^(--|\+\+)/,'');const ascii=s=>/^[\x20-\x7e]*$/.test(s);
+  const au=tAudio();
+  const meta={title:tTitleU(h),artist,titleR:tTitleR(h),artistR:ascii(artist)?artist:'',creator:h.MAKER||'TJA',
+    audio:au?au.name:(h.WAVE||''),preview:isNaN(parseFloat(h.DEMOSTART))?-1:parseFloat(h.DEMOSTART)*1000};
+  const bgLines=tBg().map(b=>isVid(b)?`Video,0,"${b.name}"`:`0,0,"${b.name}",0,0`);
+  const outs=[],seen={};
+  for(const c of p.charts){const n=(seen[c.course]=(seen[c.course]||0)+1);const version=OSU_VER[c.course]+(n>1?' '+n:'');
+    try{let text=buildOsu(meta,tjaTimeline(c,$('t-branch').value),{version,od:DEF_OD[c.course],hp:c.course==='Easy'?4:c.course==='Normal'?5:6});
+    if(bgLines.length)text=text.replace('//Background and Video events',()=>'//Background and Video events\r\n'+bgLines.join('\r\n'));
+    outs.push({prefix:`${meta.artistR||meta.artist} - ${meta.titleR||meta.title} (${meta.creator})`,version,text});}catch(e){}}
+  return{outs,audio:au};}
 $('t-dl').onclick=async()=>{
   const name=safe($('t-name').value),hint=$('t-hint');
   try{
     if(!window.JSZip)throw{code:'nozip'};
-    const z=new JSZip();for(const o of T.outs)z.file(safe(o.prefix+' ['+o.version+']')+'.osu',o.text.replace(/\r?\n/g,'\r\n'));
-    const tau=tAudio();if(tau)z.file(tau.name,tau.data);for(const b of tBg())z.file(b.name,b.data);
+    let outs=T.outs.map(o=>({...o}));const tau=tAudio(),extraAu=new Map();
+    if($('t-all').checked&&T.tjas.length>1){ // zip内の他のTJAも全部変換
+      const cur=+$('t-file').value,keep=T.parsed;
+      try{for(let i=0;i<T.tjas.length;i++){if(i===cur)continue;
+        const p=parseTJA(decodeTJA(T.tjas[i].data));if(!p.charts.length)continue;
+        T.parsed=p;const r=buildOutsFor(p);outs.push(...r.outs);if(r.audio)extraAu.set(r.audio.name,r.audio.data);}}
+      finally{T.parsed=keep;}
+    }
+    const used=new Set();for(const o of outs){let v=o.version,k=2;while(used.has(v.toLowerCase()))v=o.version+' '+(k++);
+      if(v!==o.version){o.text=o.text.replace(/^Version:.*$/m,()=>'Version:'+v);o.version=v;}used.add(v.toLowerCase());}
+    const z=new JSZip();for(const o of outs)z.file(safe(o.prefix+' ['+o.version+']')+'.osu',o.text.replace(/\r?\n/g,'\r\n'));
+    if(tau)z.file(tau.name,tau.data);for(const [n,d] of extraAu)if(!tau||n!==tau.name)z.file(n,d);for(const b of tBg())z.file(b.name,b.data);
     const blob=await z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:inViewer?'application/zip':'application/octet-stream'}); // zip型だとスマホが .zip を足すため、zipでない型にして .osz のまま保存
     await save(inViewer?name+'.osz.zip':name+'.osz',blob,hint);
   }catch(e){hint.textContent=errText(e);}
@@ -682,9 +718,9 @@ $('o-reload').onclick=()=>{
   clearErr('o');msgs('o-msgs',[]);refreshButtons();
 };
 $('t-reload').onclick=()=>{
-  for(const k of ['tja','taudio','bg'])F[k]=null;
-  T.verOv={};$('t-ver').value='';$('t-ver-wrap').hidden=true;T.parsed=null;T.outs=[];T.cur=0;T.tjas=[];T.za=new Map();T.zv=new Map();T.zi=new Map();
-  setZone('tja','未選択');setZone('taudio','なし');setZone('bg','なし');
+  for(const k of ['tja','taudio','bgimg','bgvid'])F[k]=null;
+  T.verOv={};$('t-ver').value='';$('t-title').value='';$('t-titleu').value='';$('t-ver-wrap').hidden=true;T.parsed=null;T.outs=[];T.cur=0;T.tjas=[];T.za=new Map();T.zv=new Map();T.zi=new Map();
+  setZone('tja','未選択');setZone('taudio','なし');setZone('bgimg','なし');setZone('bgvid','なし');
   $('t-file').textContent='';$('t-file-wrap').hidden=true;$('t-vid').value='yes';$('t-vid-wrap').hidden=true;
   $('t-diff').textContent='';$('t-diff').hidden=true;$('t-branch').value='M';$('t-branch').hidden=true;
   $('t-name').value='';$('t-out').value='';$('t-hint').textContent='';
