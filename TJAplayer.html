@@ -1,4 +1,5 @@
-<html lang="ja"><script src="chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/content/location/location.js" id="eppiocemhmnlbhjplcgkofciiegomcon"></script><script src="chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/libs/extend-native-history-api.js"></script><script src="chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/libs/requests.js"></script><head>
+<meta charset="UTF-8">
+<html lang="ja"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
     <!-- PWA設定 -->
@@ -183,6 +184,13 @@
         #taiko-wrapper #taiko-game-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #87ceeb; overflow: hidden; display: none; z-index: 10; box-shadow: 0 0 0 10000px #000; /* 縮小表示のとき、画面の余白を黒で埋める */ }
         
         #taiko-wrapper #taiko-game-container.bars-open #taiko-fx-layer { overflow: visible !important; }
+        /* Mac：ステージの外を黒で埋める巨大な影(10000px)は重いので外す（背後はbodyの黒のまま。見た目は同じ） */
+        html.is-mac-desktop #taiko-wrapper #taiko-game-container { box-shadow: none; }
+        html.is-mac-desktop #taiko-wrapper #taiko-game-container::before, html.is-mac-desktop #taiko-wrapper #taiko-game-container::after { top: -3000px; bottom: -3000px; width: 6000px; }
+        /* 分業モード：判定枠の隣の太鼓は見えなくする（位置の測定に使うので display:none ではなく visibility で隠す）。コンボ数字は判定枠の真上（ゲージのさらに上）へ */
+        #taiko-wrapper.bungyou-mode #drum-display { visibility: hidden; }
+        #taiko-wrapper.bungyou-mode #combo-display { left: calc(416px + var(--ui-offset-x) + var(--judge-shift-x, 0px)); transform: translate(-50%, calc(-50% - 58px - var(--lane-up) - var(--lane-body-h) / 2 - 176px)) scale(0.8); }
+        #taiko-wrapper.bungyou-mode #combo-display.visible { transform: translate(-50%, calc(-50% - 58px - var(--lane-up) - var(--lane-body-h) / 2 - 176px)) scale(1); }
         /* 左右の黒い帯（画面が横に長いときの余白）を最前面にする：ステージの左右の外側を黒で覆い、はみ出した物（レーン・ゲージ・音符・演出など）が帯の上に出ないようにする */
         #taiko-wrapper #taiko-game-container::before, #taiko-wrapper #taiko-game-container::after { content: ''; position: absolute; top: -10000px; bottom: -10000px; width: 10000px; background: #000; z-index: 2147483000; pointer-events: none; }
         #taiko-wrapper #taiko-game-container::before { right: calc(100% - 1px); }   /* 1pxだけステージに重ねて、境目の隙間（端数のすき間）を黒で隠す */
@@ -268,7 +276,7 @@
         #taiko-wrapper #combo { display: flex; align-items: center; justify-content: center; }
         #taiko-wrapper #combo .cd { display: inline-block; flex: none; background-image: var(--cs); background-repeat: no-repeat; image-rendering: auto; }
         #taiko-wrapper #combo-label { display: none; }
-        #taiko-wrapper #taiko-judgment-text { position: absolute; top: calc(50% - 200px - 90px * (var(--lane-scale) - 1) - 44px * (var(--lane-scale) - 1) + var(--lane-shift) + var(--judgment-text-down, 20px)); left: calc(416px + var(--ui-offset-x)); transform: translateX(-50%); font-size: 3em; font-weight: bold; opacity: 0; z-index: 40; padding: 5px 20px; border-radius: 4px; color: white; text-align: center; text-shadow: 0 0 8px #000, 0 0 8px #000; animation: taiko-judgment-anim-new 0.4s ease-out; pointer-events: none; }
+        #taiko-wrapper #taiko-judgment-text { position: absolute; top: calc(50% - 200px - 90px * (var(--lane-scale) - 1) - 44px * (var(--lane-scale) - 1) + var(--lane-shift) + var(--judgment-text-down, 20px)); left: calc(416px + var(--ui-offset-x) + var(--judge-shift-x, 0px)); transform: translateX(-50%); font-size: 3em; font-weight: bold; opacity: 0; z-index: 40; padding: 5px 20px; border-radius: 4px; color: white; text-align: center; text-shadow: 0 0 8px #000, 0 0 8px #000; animation: taiko-judgment-anim-new 0.4s ease-out; pointer-events: none; }
         @keyframes taiko-judgment-anim-new {
             0% { transform: translateX(-50%) translateY(5px); opacity: 1; }
             20% { transform: translateX(-50%) translateY(-3px); opacity: 1; }
@@ -460,9 +468,9 @@
             #taiko-wrapper #taiko-ui-panel, #taiko-wrapper #combo-display, #taiko-wrapper #roll-counter-display, #taiko-wrapper #branch-indicator { text-shadow: 1px 1px 0 rgba(0,0,0,0.85), -1px -1px 0 rgba(0,0,0,0.85); }
             #taiko-wrapper #taiko-judgment-text { text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
         }
-    </style><script bis_use="true" type="text/javascript" charset="utf-8" nonce="" data-dynamic-id="d09d25e0-ce34-4308-9baa-78d388e6ac7b" src="chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js"></script><script bis_use="true" type="text/javascript" charset="utf-8" nonce="" data-dynamic-id="d09d25e0-ce34-4308-9baa-78d388e6ac7b" src="chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/101.js"></script>
+    </style>
 </head>
-<body __processed_443f0025-36be-4c9b-ae54-1c76ec8cb6bd__="true" bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWllZ29tY29uIiwiYWRibG9ja2VyU3RhdHVzIjp7IkRJU1BMQVkiOiJlbmFibGVkIiwiRkFDRUJPT0siOiJlbmFibGVkIiwiVFdJVFRFUiI6ImVuYWJsZWQiLCJSRURESVQiOiJlbmFibGVkIiwiUElOVEVSRVNUIjoiZW5hYmxlZCIsIklOU1RBR1JBTSI6ImVuYWJsZWQiLCJUSUtUT0siOiJlbmFibGVkIiwiTElOS0VESU4iOiJlbmFibGVkIiwiQ09ORklHIjoiZGlzYWJsZWQifSwidmVyc2lvbiI6IjIuMy4wIiwic2NvcmUiOjIwMzAwMH1d" __processed_a8f29966-4ff3-4a4a-abe6-6c2ecc380e55__="true">
+<body __processed_443f0025-36be-4c9b-ae54-1c76ec8cb6bd__="true" bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWllZ29tY29uIiwiYWRibG9ja2VyU3RhdHVzIjp7IkRJU1BMQVkiOiJlbmFibGVkIiwiRkFDRUJPT0siOiJlbmFibGVkIiwiVFdJVFRFUiI6ImVuYWJsZWQiLCJSRURESVQiOiJlbmFibGVkIiwiUElOVEVSRVNUIjoiZW5hYmxlZCIsIklOU1RBR1JBTSI6ImVuYWJsZWQiLCJUSUtUT0siOiJlbmFibGVkIiwiTElOS0VESU4iOiJlbmFibGVkIiwiQ09ORklHIjoiZGlzYWJsZWQifSwidmVyc2lvbiI6IjIuMy4wIiwic2NvcmUiOjIwMzAwMH1d" __processed_a8f29966-4ff3-4a4a-abe6-6c2ecc380e55__="true" __processed_56386e69-7109-40bf-beeb-857e1d2035f5__="true">
     <!-- 検索エンジン向けの紹介文（画面外に置いた見出し・説明。画面の見た目には影響しない） -->
     <header style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;">
         <h1>太鼓さん次郎web｜太鼓ウェブ（taikoweb）</h1>
@@ -494,7 +502,7 @@
                         <select id="song-genre-filter" class="control-button" title="ジャンルで絞り込みます">
                             <option value="">ジャンル：すべて</option>
                         <option value="1">J-POP</option><option value="2">アニメ</option><option value="3">キッズ</option><option value="4">ボーカロイド</option><option value="5">バラエティ</option><option value="6">クラシック</option><option value="7">ゲームミュージック</option><option value="8">ナムコオリジナル</option><option value="9">創作譜面</option></select>
-                        <select id="saved-songs-list" class="control-button"><option value="">-- 保存済み譜面を選択 --</option><option value="1794962789710-イヤイヤ星人 (2) (1).zip" data-genre="9" data-search="すとぷり - イヤイヤ星人" style="">イヤイヤ星人</option><option value="1794962892535-ウッウーウマウマ.zip" data-genre="9" data-search="原曲：carameldancing - ウッウーウマウマ(°∀°)" style="">ウッウーウマウマ(°∀°)</option></select>
+                        <select id="saved-songs-list" class="control-button"><option value="">-- 保存済み譜面を選択 --</option><option value="1796009972342-Jam with Pancake.zip" data-genre="9" data-search="Jam with Pancake">Jam with Pancake</option><option value="1794962789710-イヤイヤ星人 (2) (1).zip" data-genre="9" data-search="すとぷり - イヤイヤ星人">イヤイヤ星人</option><option value="1794962892535-ウッウーウマウマ.zip" data-genre="9" data-search="原曲：carameldancing - ウッウーウマウマ(°∀°)">ウッウーウマウマ(°∀°)</option><option value="1796010661574-パンツ脱げるもん！ (feat. 鏡音リン) (1).zip" data-genre="9" data-search="パンツ脱げるもん！ (feat. 鏡音リン)">パンツ脱げるもん！ (feat. 鏡音リン)</option></select>
                         <div id="beatmap-actions" bis_skin_checked="1">
                              <label for="taiko-osz-file" id="osz-file-label" class="file-input-label control-button">追加 (ZIP)</label>
                              <button id="delete-song-button" class="control-button">削除</button>
@@ -541,44 +549,49 @@
                                 <label for="play-miss-mode-select" style="margin-bottom: 5px;">ミスしたとき</label>
                                 <select id="play-miss-mode-select" class="control-button">
                                     <option value="none">そのまま</option>
-                                    <option value="kanpeki">かんぺき（不可で演奏終了）</option>
-                                    <option value="chokanpeki">超かんぺき（可・不可で演奏終了）</option>
-                                    <option value="tokkun">とっくん（不可でやり直し）</option>
-                                    <option value="chotokkun">超とっくん（可・不可でやり直し）</option>
+                                    <option value="kanpeki">かんぺき</option>
+                                    <option value="chokanpeki">超かんぺき</option>
+                                    <option value="tokkun">とっくん</option>
+                                    <option value="chotokkun">超とっくん</option>
                                 </select>
                             </div>
                             <div bis_skin_checked="1">
                                 <label for="play-placement-select" style="margin-bottom: 5px;">音符の入れ替え</label>
                                 <select id="play-placement-select" class="control-button">
                                     <option value="none">なし</option>
-                                    <option value="kimagure">きまぐれ（ちょっと）</option>
-                                    <option value="detarame">でたらめ（かなり）</option>
-                                    <option value="abekobe">あべこべ（逆）</option>
+                                    <option value="kimagure">きまぐれ</option>
+                                    <option value="detarame">でたらめ</option>
+                                    <option value="abekobe">あべこべ</option>
                                 </select>
                             </div>
                         </div>
-                        <div class="assist-options" style="flex-direction: row; justify-content: space-around; align-items: flex-start;" bis_skin_checked="1">
-                            <div style="display: flex; flex-direction: column; align-items: flex-start;" bis_skin_checked="1">
+                        <div class="assist-options" style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; justify-items: start; align-items: center;" bis_skin_checked="1">
+                            <div style="display: contents;" bis_skin_checked="1">
                                 <label for="play-doron-checkbox" class="checkbox-wrapper">
                                     <input type="checkbox" id="play-doron-checkbox">
                                     <span class="custom-checkbox"></span>
-                                    <span>ドロン（音符を隠す）</span>
+                                    <span>ドロン</span>
                                 </label>
                                 <label for="play-super-doron-checkbox" class="checkbox-wrapper">
                                     <input type="checkbox" id="play-super-doron-checkbox">
                                     <span class="custom-checkbox"></span>
-                                    <span>超ドロン（音符と下の文字をすべて隠す）</span>
+                                    <span>超ドロン</span>
                                 </label>
                                 <label for="play-invert-notes-checkbox" class="checkbox-wrapper">
                                     <input type="checkbox" id="play-invert-notes-checkbox">
                                     <span class="custom-checkbox"></span>
-                                    <span>音符反転（青=ドン／赤=カッ扱い。SEの音もドンとカッを入れ替え。判定は変わりません）</span>
+                                    <span>音符反転</span>
+                                </label>
+                                <label for="play-bungyou-checkbox" class="checkbox-wrapper">
+                                    <input type="checkbox" id="play-bungyou-checkbox">
+                                    <span class="custom-checkbox"></span>
+                                    <span>分業モード</span>
                                 </label>
                             </div>
                             <label for="play-skip-checkbox" class="checkbox-wrapper">
                                 <input type="checkbox" id="play-skip-checkbox">
                                 <span class="custom-checkbox"></span>
-                                <span>演奏スキップ（Enterで終了）</span>
+                                <span>演奏スキップ</span>
                             </label>
                         </div>
                     </div>
@@ -755,7 +768,7 @@
             <div id="taiko-playfield" style="background-color: rgba(39, 39, 39, 0.85);" bis_skin_checked="1">
                 <div id="branch-lane-bg" style="display: none; opacity: 0.85;" bis_skin_checked="1"></div>
                 <canvas id="game-canvas" width="1" height="1"></canvas>
-            </div>
+            <div id="taiko-syllable-strip" style="position: absolute; left: 0px; right: 0px; top: calc(100% + 6px); height: var(--strip-h,34px); border-top-width: medium; border-top-style: none; border-top-color: currentcolor; border-bottom: 4px solid rgb(0, 0, 0); pointer-events: none; background-color: rgba(128, 128, 128, 0.85);" bis_skin_checked="1"><canvas width="0" height="34" style="display: block; width: 100%; height: 100%;"></canvas></div></div>
         <canvas style="position: absolute; left: 0px; top: 0px; pointer-events: none; z-index: 23; opacity: 0.01; will-change: transform;"></canvas><div id="taiko-fx-layer" style="position: absolute; inset: 0px; pointer-events: none; z-index: 30; overflow: hidden;" bis_skin_checked="1"></div></div>
         <div id="taiko-pause-overlay" class="overlay" style="display: none;" bis_skin_checked="1">
             <div id="pause-menu" class="overlay-menu" bis_skin_checked="1">
@@ -992,6 +1005,7 @@
             skipCheckbox: root.querySelector('#play-skip-checkbox'),
             hidePauseCheckbox: root.querySelector('#hide-pause-button-checkbox'),
             invertNotesCheckbox: root.querySelector('#play-invert-notes-checkbox'),
+            bungyouCheckbox: root.querySelector('#play-bungyou-checkbox'),
             keyConfigInputs: root.querySelector('#taiko-key-config-inputs'),
             startButton: root.querySelector('#taiko-start-button'),
             saveSongToPcButton: root.querySelector('#save-song-to-pc-button'),
@@ -999,7 +1013,7 @@
             backgroundImage: root.querySelector('#taiko-background-image'),
             playfield: root.querySelector('#taiko-playfield'),
             canvas: root.querySelector('#game-canvas'),
-            ctx: root.querySelector('#game-canvas').getContext('2d'),
+            ctx: root.querySelector('#game-canvas').getContext('2d', /[?&]lowlat/.test(location.search) ? { desynchronized: true } : undefined),   // URLの末尾に ?lowlat を付けたときだけ、描画の低遅延モード（画面更新を待たずに描く。環境によっては画面が少しちらつく）
             scoreElement: root.querySelector('#taiko-score'),
             accuracyElement: root.querySelector('#taiko-accuracy'),
             comboElement: root.querySelector('#combo'),
@@ -1330,7 +1344,7 @@
         let hitObjects = [], barLines = [], goGoSections =[];
         let audioLoaded = false, beatmapLoaded = false;
         let isGameRunning = false, isPaused = false, isAutoPlay = false, isAutoSE = false;
-        let optMissMode = 'none', optPlacement = 'none', optDoron = false, optSuperDoron = false, optSkip = false, optInvertNotes = false, playAborted = false; // 演奏オプション
+        let optMissMode = 'none', optPlacement = 'none', optDoron = false, optSuperDoron = false, optSkip = false, optInvertNotes = false, optBungyou = false, playAborted = false; // 演奏オプション
         let pausedTime = 0;
         let isSingleHandBigNoteEnabled = true;
         // コード側の固定オフセット(ms)。画面のオフセット(全体＋譜面ごと)に足されるので、画面の設定が0のままでも効く。
@@ -1404,12 +1418,21 @@
         function updateUiOffset() {
             const offsetVal = 202; // 判定位置・UIの調整は202px固定
             JUDGE_POINT_X = 416 + offsetVal;
+            let judgeShift = 0;   // 分業モード：判定枠だけレーンの真ん中へ動かす（コンボ・スコアなど左側のUIは動かさない）
+            if (optBungyou) {
+                const w = (dom.canvas && dom.canvas.width > 300 ? dom.canvas.width : 0) || (dom.playfield && dom.playfield.clientWidth) || 1920;
+                // 横長の画面ではレーンが右の黒い帯の下まで延びてキャンバスが広くなるので、見えているステージ幅(1920)の中心に合わせる
+                judgeShift = Math.round(Math.min(w, 1920) / 2) - JUDGE_POINT_X;
+                JUDGE_POINT_X += judgeShift;
+            }
             root.style.setProperty('--ui-offset-x', `${offsetVal}px`);
+            root.style.setProperty('--judge-shift-x', `${judgeShift}px`);
+            root.classList.toggle('bungyou-mode', !!optBungyou);
         }
 
         let legacyGlobalVideoOffset = 0; // 旧バージョンの共通動画オフセット（譜面ごとの保存が無い譜面の初期値として使用）
-        function saveSettings() { try { const settings = { offset: dom.offsetInput.value, videoOffset: legacyGlobalVideoOffset, seOffset: dom.seOffsetInput.value, touchDrumOffset: dom.touchDrumOffsetInput.value, touchDrumOpacity: dom.touchDrumOpacitySlider.value, keys: KEYS, autoPlay: dom.autoPlayCheckbox.checked, autoRollInterval: dom.autoRollIntervalInput.value, singleHandBigNote: dom.singleHandBigNoteCheckbox.checked, autoSE: dom.autoSeCheckbox.checked, laneOpacity: dom.laneOpacitySlider.value, bgBrightness: dom.bgBrightnessSlider.value, musicVolume: dom.musicVolumeSlider.value, seVolume: dom.seVolumeSlider.value, missMode: dom.missModeSelect.value, placement: dom.placementSelect.value, doron: dom.doronCheckbox.checked, superDoron: dom.superDoronCheckbox.checked, skip: dom.skipCheckbox.checked, invertNotes: dom.invertNotesCheckbox.checked, hidePauseButton: dom.hidePauseCheckbox.checked }; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { console.error("Failed to save settings:", e); } }
-        function loadSettings() { const savedSettings = localStorage.getItem(SETTINGS_KEY); if (savedSettings) { try { const settings = JSON.parse(savedSettings); if (settings.offset !== undefined) dom.offsetInput.value = settings.offset; if (settings.videoOffset !== undefined) legacyGlobalVideoOffset = parseInt(settings.videoOffset, 10) || 0; if (settings.seOffset !== undefined) dom.seOffsetInput.value = settings.seOffset; if (settings.touchDrumOffset !== undefined) dom.touchDrumOffsetInput.value = settings.touchDrumOffset; if (settings.keys) { KEYS = settings.keys; for (const keyId in KEYS) { const elId = `key-${keyId.replace('_', '-')}`; const el = root.querySelector(`#${elId}`); if (el) el.textContent = KEYS[keyId]; } } if (settings.autoPlay !== undefined) dom.autoPlayCheckbox.checked = settings.autoPlay; if (settings.autoRollInterval !== undefined) dom.autoRollIntervalInput.value = settings.autoRollInterval; if (settings.singleHandBigNote !== undefined) dom.singleHandBigNoteCheckbox.checked = settings.singleHandBigNote; if (settings.autoSE !== undefined) dom.autoSeCheckbox.checked = settings.autoSE; if (settings.laneOpacity !== undefined) dom.laneOpacitySlider.value = settings.laneOpacity; if (settings.touchDrumOpacity !== undefined) dom.touchDrumOpacitySlider.value = settings.touchDrumOpacity; if (settings.bgBrightness !== undefined) dom.bgBrightnessSlider.value = settings.bgBrightness; if (settings.musicVolume !== undefined) dom.musicVolumeSlider.value = settings.musicVolume; if (settings.seVolume !== undefined) dom.seVolumeSlider.value = settings.seVolume; if (settings.missMode !== undefined) dom.missModeSelect.value = settings.missMode; if (settings.placement !== undefined) dom.placementSelect.value = settings.placement; if (settings.hidePauseButton !== undefined) dom.hidePauseCheckbox.checked = settings.hidePauseButton; if (settings.doron !== undefined) dom.doronCheckbox.checked = settings.doron; if (settings.superDoron !== undefined) dom.superDoronCheckbox.checked = settings.superDoron; if (settings.skip !== undefined) dom.skipCheckbox.checked = settings.skip; if (settings.invertNotes !== undefined) dom.invertNotesCheckbox.checked = settings.invertNotes; } catch (e) { console.error("Failed to load settings:", e); localStorage.removeItem(SETTINGS_KEY); } } applyMusicVolume(dom.musicVolumeSlider.value); applySEVolume(dom.seVolumeSlider.value); updateUiOffset(); }
+        function saveSettings() { try { const settings = { offset: dom.offsetInput.value, videoOffset: legacyGlobalVideoOffset, seOffset: dom.seOffsetInput.value, touchDrumOffset: dom.touchDrumOffsetInput.value, touchDrumOpacity: dom.touchDrumOpacitySlider.value, keys: KEYS, autoPlay: dom.autoPlayCheckbox.checked, autoRollInterval: dom.autoRollIntervalInput.value, singleHandBigNote: dom.singleHandBigNoteCheckbox.checked, autoSE: dom.autoSeCheckbox.checked, laneOpacity: dom.laneOpacitySlider.value, bgBrightness: dom.bgBrightnessSlider.value, musicVolume: dom.musicVolumeSlider.value, seVolume: dom.seVolumeSlider.value, missMode: dom.missModeSelect.value, placement: dom.placementSelect.value, doron: dom.doronCheckbox.checked, superDoron: dom.superDoronCheckbox.checked, skip: dom.skipCheckbox.checked, invertNotes: dom.invertNotesCheckbox.checked, bungyou: dom.bungyouCheckbox.checked, hidePauseButton: dom.hidePauseCheckbox.checked }; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { console.error("Failed to save settings:", e); } }
+        function loadSettings() { const savedSettings = localStorage.getItem(SETTINGS_KEY); if (savedSettings) { try { const settings = JSON.parse(savedSettings); if (settings.offset !== undefined) dom.offsetInput.value = settings.offset; if (settings.videoOffset !== undefined) legacyGlobalVideoOffset = parseInt(settings.videoOffset, 10) || 0; if (settings.seOffset !== undefined) dom.seOffsetInput.value = settings.seOffset; if (settings.touchDrumOffset !== undefined) dom.touchDrumOffsetInput.value = settings.touchDrumOffset; if (settings.keys) { KEYS = settings.keys; for (const keyId in KEYS) { const elId = `key-${keyId.replace('_', '-')}`; const el = root.querySelector(`#${elId}`); if (el) el.textContent = KEYS[keyId]; } } if (settings.autoPlay !== undefined) dom.autoPlayCheckbox.checked = settings.autoPlay; if (settings.autoRollInterval !== undefined) dom.autoRollIntervalInput.value = settings.autoRollInterval; if (settings.singleHandBigNote !== undefined) dom.singleHandBigNoteCheckbox.checked = settings.singleHandBigNote; if (settings.autoSE !== undefined) dom.autoSeCheckbox.checked = settings.autoSE; if (settings.laneOpacity !== undefined) dom.laneOpacitySlider.value = settings.laneOpacity; if (settings.touchDrumOpacity !== undefined) dom.touchDrumOpacitySlider.value = settings.touchDrumOpacity; if (settings.bgBrightness !== undefined) dom.bgBrightnessSlider.value = settings.bgBrightness; if (settings.musicVolume !== undefined) dom.musicVolumeSlider.value = settings.musicVolume; if (settings.seVolume !== undefined) dom.seVolumeSlider.value = settings.seVolume; if (settings.missMode !== undefined) dom.missModeSelect.value = settings.missMode; if (settings.placement !== undefined) dom.placementSelect.value = settings.placement; if (settings.hidePauseButton !== undefined) dom.hidePauseCheckbox.checked = settings.hidePauseButton; if (settings.doron !== undefined) dom.doronCheckbox.checked = settings.doron; if (settings.superDoron !== undefined) dom.superDoronCheckbox.checked = settings.superDoron; if (settings.skip !== undefined) dom.skipCheckbox.checked = settings.skip; if (settings.invertNotes !== undefined) dom.invertNotesCheckbox.checked = settings.invertNotes; if (settings.bungyou !== undefined) dom.bungyouCheckbox.checked = settings.bungyou; } catch (e) { console.error("Failed to load settings:", e); localStorage.removeItem(SETTINGS_KEY); } } applyMusicVolume(dom.musicVolumeSlider.value); applySEVolume(dom.seVolumeSlider.value); updateUiOffset(); }
         
         function getTaikoBeatmapSettingsKey() {
             if (currentSongId && songInfo && songInfo.version) {
@@ -1737,7 +1760,6 @@
             });
         }
 
-        // 背景が動画のときはMOVIENOTESOFFSETだけを使う（画像・背景なしのときはOFFSETだけ）
         // オフセット値の全角マイナス（ー − － など）・全角数字・全角小数点を半角にしてから数値にする（日本語入力のまま「ー0.5」と書いても負の値として読む）
         function parseOffsetNum(v) {
             if (v === undefined || v === null) return NaN;
@@ -1747,10 +1769,13 @@
                 .replace(/[．。]/g, '.');
             return parseFloat(t);
         }
-        let parsedWithMovieNotes = null;
-        function useMovieNotesOffset() { return true; }   // 背景の種類（動画／画像／なし／ランダム／動画エラー）に関係なく、常に同じオフセット（MOVIENOTESOFFSETが書かれていればそれ、無ければOFFSET）を使う
+        // 譜面の基準オフセット(秒)：背景の種類（動画／画像／なし／ランダム／動画エラー）に関係なく常に同じ値。
+        // MOVIENOTESOFFSET が書かれていればそれ、無ければ TJA の OFFSET。値が負でノーツが遅れ、正で早く流れる（TJA標準の向き）。
+        function resolveTjaOffsetSec(info) {
+            const v = (info.movienotesoffsetSet ? info.movienotesoffset : info.offset) || 0;
+            return isFinite(v) ? v : 0;
+        }
         function parseTjaCourse(beatmapObj) {
-            parsedWithMovieNotes = useMovieNotesOffset();
             chartBaseBPM = beatmapObj.info.bpm || 120;
             try {
                 hitObjects = [];
@@ -1816,7 +1841,7 @@
                     const out = { notes: [], bars: [], gogos: [], regions: [], sections: [], levelholds: [], endStates: [], songs: [], tjaOffset: 0 };
 
                     let currentBPM = beatmapObj.info.bpm || 120;
-                    const tjaOffset = ((useMovieNotesOffset() && beatmapObj.info.movienotesoffsetSet) ? (beatmapObj.info.movienotesoffset || 0) : (beatmapObj.info.offset || 0)) * 1000;   // 背景が動画のときは MOVIENOTESOFFSET だけ（書かれていなければ OFFSET）、画像・背景なしのときは OFFSET だけ（負の値でノーツが遅れる）
+                    const tjaOffset = resolveTjaOffsetSec(beatmapObj.info) * 1000;   // 1小節目の頭は「音声の -tjaOffset ms」。ここ以外でOFFSETを足し引きしない
                     const baseBPM = currentBPM; // 基準となるBPM
                     out.tjaOffset = tjaOffset;
 
@@ -1882,6 +1907,7 @@
                         let tempBpmForBar = currentBPM;
                         let tempScrollForBar = scrollSpeed;
                         let tempIsBpmScroll = isBpmScroll;
+                        let barDelayMs = 0;   // 小節の頭に置かれた #DELAY：小節線も遅らせる（ノーツだけ遅れて小節線が先に流れるのを防ぐ）
 
                         for (let c of commands) {
                             if (c.index === 0) {
@@ -1889,6 +1915,7 @@
                                 const upperCmd = parts[0].toUpperCase();
                                 if (upperCmd === '#BPMCHANGE' && parts[1]) tempBpmForBar = parseFloat(parts[1]) || tempBpmForBar;
                                 if (upperCmd === '#SCROLL' && parts[1]) tempScrollForBar = parseFloat(parts[1]) || tempScrollForBar;
+                                if (upperCmd === '#DELAY' && parts[1]) { const d = parseFloat(parts[1]); if (!isNaN(d)) barDelayMs += d * 1000; }
                                 if (upperCmd === '#BMSCROLL') tempIsBpmScroll = true;
                                 if (upperCmd === '#HBSCROLL') tempIsBpmScroll = false;
                                 if (upperCmd === '#BARLINEOFF') isBarlineOn = false;
@@ -1902,7 +1929,7 @@
                             barScrollSpeed = tempScrollForBar * (tempBpmForBar / baseBPM);
                         }
                         if (isBarlineOn && curEmit) {
-                            out.bars.push({ time: currentTime, scrollSpeed: barScrollSpeed, branch: curTag, region: curRegion, num: measureCounter });
+                            out.bars.push({ time: currentTime + barDelayMs, scrollSpeed: barScrollSpeed, branch: curTag, region: curRegion, num: measureCounter });
                         }
 
                         // 1小節と1文字あたりの時間を計算
@@ -2031,7 +2058,15 @@
                             processCommand(c.cmd, tempTime);
                         }
 
-                        currentTime += msPerMeasure;
+                        if (charCount > 0) {
+                            // 小節の中でBPMが変わっても狂わないよう、文字ごとに積み上げた実際の経過時間を次の小節の頭にする
+                            // （以前は「最後のBPMで1小節ぶん」を足していたため、小節内 #BPMCHANGE の後の小節が前後にずれていた）
+                            currentTime = tempTime;
+                        } else {
+                            // 音符のない小節（「,」だけ）：その小節の前に置かれたコマンドを反映した長さで進める
+                            msPerMeasure = (60000 / currentBPM) * 4 * measureRatio;
+                            currentTime += msPerMeasure;
+                        }
                         measureLines = [];
                         measureBalloonSeqs = [];
                     };
@@ -2197,11 +2232,113 @@
         }
 
 
+        // --- SE（音色）の選択リスト：カーソルを音色の名前に重ねると、その音を自動で試聴する（選ぶまでは使用中のSEは変えない） ---
+        function setupSeHoverPreview() {
+            const sel = dom.seSetSelect;
+            if (!sel || sel._hoverPreview) return; sel._hoverPreview = true;
+            if (!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches)) return;   // マウスのあるPCだけ（スマホは従来のリスト）
+            let pop = null, pvSrcs = [], pvTimer = 0, pvToken = 0;
+            const pvCache = new Map();
+            function stopPreview() { pvToken++; clearTimeout(pvTimer); pvSrcs.forEach(x => { try { x.stop(); } catch (e) {} }); pvSrcs = []; }
+            async function getPreviewBuf(id) {
+                if (pvCache.has(id)) return pvCache.get(id);
+                const rec = await db.getSELibRec(id);
+                if (!rec) return null;
+                const dec = async ab => ab ? trimSeLead(await audioContext.decodeAudioData(ab.slice(0))) : null;
+                const bufs = { don: await dec(rec.don), katsu: await dec(rec.katsu) };
+                pvCache.set(id, bufs); return bufs;
+            }
+            async function preview(id) {
+                stopPreview();
+                if (!id) return;
+                const tk = pvToken;
+                try {
+                    if (!audioContext) initAudioContext();
+                    if (!audioContext) return;
+                    if (audioContext.state === 'suspended') audioContext.resume();
+                    const bufs = await getPreviewBuf(id);
+                    if (!bufs || tk !== pvToken) return;
+                    let t = audioContext.currentTime;   // ドン → カッ の順に鳴らす
+                    [bufs.don, bufs.katsu].forEach(buf => {
+                        if (!buf) return;
+                        const src = audioContext.createBufferSource();
+                        src.buffer = buf; src.connect(seGainNode); src.start(t);
+                        pvSrcs.push(src); t += 0.5;
+                    });
+                } catch (e) { console.error(e); }
+            }
+            function closePop() {
+                stopPreview();
+                if (pop) { pop.remove(); pop = null; }
+                document.removeEventListener('mousedown', onOutside, true);
+                window.removeEventListener('keydown', onKey, true);
+                window.removeEventListener('blur', closePop);
+            }
+            function onOutside(e) { if (pop && !pop.contains(e.target)) { closePop(); if (e.target === sel) e.preventDefault(); } }
+            function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); } }
+            function openPop() {
+                closePop();
+                const r = sel.getBoundingClientRect();
+                let pending = sel.value;   // ラジオで選んだだけの状態（「完了」を押すまで使用中のSEは変えない）
+                pop = document.createElement('div');
+                pop.style.cssText = 'position:fixed;z-index:2147483646;display:flex;flex-direction:column;background:#222;color:#fff;border:1px solid #888;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.5);font:14px/1.4 sans-serif;'
+                    + 'left:' + r.left + 'px;top:' + r.bottom + 'px;min-width:' + r.width + 'px;max-width:' + Math.max(r.width, 360) + 'px;max-height:' + Math.max(160, window.innerHeight - r.bottom - 12) + 'px;';
+                const list = document.createElement('div');
+                list.style.cssText = 'overflow-y:auto;flex:1 1 auto;min-height:0;';
+                const rows = [];
+                Array.from(sel.options).forEach(opt => {
+                    const it = document.createElement('label');
+                    it.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 12px;cursor:pointer;white-space:nowrap;margin:0;';
+                    const rd = document.createElement('input');
+                    rd.type = 'radio'; rd.name = 'se-pick-radio'; rd.checked = (opt.value === pending);
+                    rd.style.cssText = 'margin:0;flex:0 0 auto;width:16px;height:16px;cursor:pointer;';
+                    const tx = document.createElement('span');
+                    tx.textContent = opt.text; tx.style.cssText = 'overflow:hidden;text-overflow:ellipsis;';
+                    it.appendChild(rd); it.appendChild(tx);
+                    const paint = () => { it.style.background = rd.matches(':hover') || it.matches(':hover') ? '#c0392b' : (rd.checked ? '#3a3a3a' : ''); };
+                    rows.push(paint);
+                    it.addEventListener('mouseenter', paint);   // カーソルを当てただけでは鳴らさない（クリックしたときだけ試聴）
+                    it.addEventListener('mouseleave', paint);
+                    rd.addEventListener('change', () => { pending = opt.value; rows.forEach(f => f()); });
+                    let lastClickT = 0;
+                    it.addEventListener('click', () => {   // クリックしたときも、その音色（ドン→カッ）を鳴らす（同じ操作で2回呼ばれても1回だけ）
+                        const n = performance.now(); if (n - lastClickT < 80) return; lastClickT = n;
+                        clearTimeout(pvTimer); preview(opt.value);
+                    });
+                    list.appendChild(it); paint();
+                });
+                const foot = document.createElement('div');
+                foot.style.cssText = 'flex:0 0 auto;display:flex;justify-content:flex-end;padding:8px 10px;border-top:1px solid #555;';
+                const done = document.createElement('button');
+                done.type = 'button'; done.textContent = '完了';
+                done.style.cssText = 'padding:6px 22px;border:0;border-radius:5px;background:#c0392b;color:#fff;font:bold 14px sans-serif;cursor:pointer;';
+                done.addEventListener('click', () => {
+                    const changed = sel.value !== pending;
+                    closePop();
+                    if (changed) { sel.value = pending; sel._quietPick = true; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+                });
+                foot.appendChild(done);
+                pop.appendChild(list); pop.appendChild(foot);
+                document.body.appendChild(pop);
+                const pr = pop.getBoundingClientRect();
+                if (pr.bottom > window.innerHeight && r.top > pr.height) pop.style.top = Math.max(4, r.top - pr.height) + 'px';   // 下に入りきらないときは上に開く
+                document.addEventListener('mousedown', onOutside, true);
+                window.addEventListener('keydown', onKey, true);
+                window.addEventListener('blur', closePop);
+            }
+            sel.addEventListener('mousedown', e => {
+                if (e.button !== 0 || sel.disabled) return;
+                e.preventDefault();   // ブラウザ標準のリストは出さず、試聴つきのリストを出す
+                sel.focus();
+                if (pop) closePop(); else openPop();
+            });
+        }
         function setupFileListeners() {
             dom.oszFileInput.addEventListener('change', handleNewFiles);
             dom.oszFileLabel.addEventListener('click', () => { isRequestingFile = true; });
             dom.seZipFileInput.addEventListener('change', e => { isRequestingFile = true; handleSeZipAdd(e); });
-            dom.seSetSelect.addEventListener('change', e => selectSeSet(e.target.value, true));
+            dom.seSetSelect.addEventListener('change', e => { const quiet = !!dom.seSetSelect._quietPick; dom.seSetSelect._quietPick = false; selectSeSet(e.target.value, !quiet); });   // 試聴リストでクリックして選んだときは音を鳴らさない
+            setupSeHoverPreview();
             dom.seSetRename.addEventListener('click', handleSeSetRename);
             dom.seSetDelete.addEventListener('click', handleSeSetDelete);
             dom.seSetSavePc.addEventListener('click', handleSeSetSaveToPc);
@@ -3326,6 +3463,8 @@
         function initKeyConfig() { dom.keyConfigInputs.querySelectorAll('.key-config-input').forEach(keyInput => { keyInput.addEventListener('click', e => { if (isGameRunning) return; root.querySelectorAll('.key-config-input.is-waiting').forEach(el => el.blur()); e.currentTarget.textContent = '...'; e.currentTarget.classList.add('is-waiting'); }); keyInput.addEventListener('blur', e => { const keyId = e.currentTarget.dataset.keyId; e.currentTarget.classList.remove('is-waiting'); e.currentTarget.textContent = KEYS[keyId]; saveSettings(); }); keyInput.addEventListener('keydown', e => { e.preventDefault(); const keyDiv = e.currentTarget; if (!keyDiv.classList.contains('is-waiting')) return; if (e.key === 'Escape') { keyDiv.blur(); return; } const newKey = e.key.toUpperCase(); if (newKey.length > 1 && !['SPACE', 'BACKSPACE', 'ENTER'].includes(newKey) ) return; const keyId = keyDiv.dataset.keyId; if (Object.values(KEYS).some((key, k_idx) => key === newKey && Object.keys(KEYS)[k_idx] !== keyId)) { alert('そのキーは他のアクションで既に使用されています。'); return; } KEYS[keyId] = newKey; keyDiv.blur(); }); }); }
         function ensureStrip() {
             if (dom.stripEl) return;
+            // ページ保存時に残った古い帯（不透明度85%で固定）が下に重なって灰色のまま見えるので、先に取り除く
+            root.querySelectorAll('#taiko-syllable-strip').forEach(o => o.remove());
             const el = document.createElement('div');
             el.id = 'taiko-syllable-strip';
             el.style.cssText = 'position:absolute;left:0;right:0;top:calc(100% + 6px);height:var(--strip-h,34px);border-top:none;border-bottom:4px solid #000;pointer-events:none;';
@@ -3351,22 +3490,34 @@
         }
         function fitGameStage() {
             const c = dom.gameContainer; if (!c) return;
-            const sFit = Math.min(1, window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+            // Macのデスクトップだけ、画面が1920x1080より大きいときも拡大して画面いっぱいに合わせる（他の端末は従来どおり縮小のみ）
+            const isMacDesktop = /Mac/.test(navigator.platform || navigator.userAgent || '') && !(navigator.maxTouchPoints > 1);
+            document.documentElement.classList.toggle('is-mac-desktop', isMacDesktop);   // Mac用の軽量化（CSS・花火）に使う目印
+            const sFit = Math.min(isMacDesktop ? Infinity : 1, window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
             const sCover = Math.max(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
             // 画面がほぼ16:9のときは、端数のすき間から黒い線が見えないよう、ほんの少しだけ大きくして画面全体を埋める（はみ出しは最大3%）
-            const s = (sFit < 1 && sCover <= 1 && sCover / sFit <= 1.03) ? sCover : sFit;
-            if (s < 1) {
+            const s = (((sFit < 1 && sCover <= 1) || (isMacDesktop && sFit >= 1)) && sCover / sFit <= 1.03) ? sCover : sFit;
+            if (s !== 1) {
                 c.style.width = STAGE_W + 'px'; c.style.height = STAGE_H + 'px';
-                c.style.left = '50%'; c.style.top = '50%';
-                c.style.transformOrigin = 'center center';
-                c.style.transform = `translate(-50%, -50%) scale(${s})`;
+                if (isMacDesktop) {
+                    // Mac：端数の位置(半ピクセル)で拡大縮小すると毎フレームの合成が重くなるので、整数pxに揃えて専用の描画レイヤーに載せる
+                    const ox = Math.round((window.innerWidth - STAGE_W * s) / 2), oy = Math.round((window.innerHeight - STAGE_H * s) / 2);
+                    c.style.left = '0px'; c.style.top = '0px';
+                    c.style.transformOrigin = '0 0';
+                    c.style.transform = `translate3d(${ox}px, ${oy}px, 0) scale(${s})`;
+                    c.style.willChange = 'transform';
+                } else {
+                    c.style.left = '50%'; c.style.top = '50%';
+                    c.style.transformOrigin = 'center center';
+                    c.style.transform = `translate(-50%, -50%) scale(${s})`;
+                }
             } else {
-                c.style.width = c.style.height = c.style.left = c.style.top = c.style.transformOrigin = c.style.transform = '';
+                c.style.width = c.style.height = c.style.left = c.style.top = c.style.transformOrigin = c.style.transform = c.style.willChange = '';
             }
             // iPadなど縦に余る画面：下の黒い余白ぶんだけタッチ太鼓を下げて、太鼓の下端を画面の下端に合わせる
             const td = dom.touchDrumSvg;
             if (td) {
-                const barPx = (s < 1) ? (window.innerHeight - STAGE_H * s) / 2 : 0;
+                const barPx = (s !== 1) ? (window.innerHeight - STAGE_H * s) / 2 : 0;
                 c.classList.toggle('bars-open', barPx > 1);   // 上下の黒い余白まで、飛ぶ音符などを切らずに表示する
                 if (barPx > 1) { td.style.bottom = (-40 - barPx / s) + 'px'; c.style.overflow = 'visible'; td.style.transformOrigin = '50% 100%'; td.style.transform = `scale(${drumFitScale(barPx, s)})`; }
                 else { td.style.bottom = ''; c.style.overflow = ''; td.style.transformOrigin = ''; td.style.transform = ''; }
@@ -3375,7 +3526,7 @@
             // レーンがステージの端で終わらず帯の下まで続くので、境目に隙間が出ない。--ext-r（ステージ座標のpx）ぶんだけレーン(#taiko-playfield)の右端を広げる。
             // レーン幅が変わるので、譜面キャンバスの幅は initGameUI() が playfield.clientWidth から取り直す（音符は右端から出てくる）。
             {
-                const sideBar = (s < 1) ? (window.innerWidth - STAGE_W * s) / 2 : 0;
+                const sideBar = (s !== 1) ? (window.innerWidth - STAGE_W * s) / 2 : 0;
                 if (sideBar > 1 && !c.classList.contains('bars-open')) {
                     c.style.setProperty('--ext-r', Math.ceil(sideBar / s) + 'px'); c.style.setProperty('--ext-l', Math.ceil(sideBar / s) + 'px');
                     c.style.overflowX = 'visible'; c.style.overflowY = 'clip';   // 横だけ枠の外へ描く（縦は今までどおり枠で切る）
@@ -3384,7 +3535,7 @@
             // タブレット：背景（動画・画像）の枠を黒い余白ぶんまで縦に広げる。4:3など縦長寄りの背景は画面の縦いっぱいに、16:9は今まで通り（横幅いっぱい）になる
             {
                 const bg = [dom.backgroundVideo, dom.backgroundImage];
-                const bar = (s < 1) ? (window.innerHeight - STAGE_H * s) / 2 : 0;
+                const bar = (s !== 1) ? (window.innerHeight - STAGE_H * s) / 2 : 0;
                 const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
                 const on = touch && bar > 1;
                 bg.forEach(el => { if (el) el.style.height = on ? (window.innerHeight / s) + 'px' : ''; });
@@ -3431,7 +3582,8 @@
         // --- ゲーム画面（ノーツ・レーンなどのキャンバス）の描画をわずかに粗くして軽くする ---
         // 内部の解像度だけを CANVAS_RENDER_SCALE 倍にして、画面上の大きさ・座標・コードの計算は変えない
         // （canvas.width / height は従来どおり「画面上のサイズ」を返し、内部の解像度は裏で縮小＋ctxの拡大率で補正する）。背景の動画・画像には影響しない。
-        const CANVAS_RENDER_SCALE = 0.85;   // ★1.0で従来どおり。小さいほど粗く軽い（0.7〜0.9が目安）
+        const IS_PHONE_GFX = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);   // スマホ・タブレット（描画を軽くするためだけに使う。時計・音の処理には使わない）
+        const CANVAS_RENDER_SCALE = IS_PHONE_GFX ? 0.7 : 1.0;   // ★1.0で従来どおり。小さいほど粗く軽い（0.7〜0.9が目安）
         let canvasScaleInstalled = false;
         function installCanvasScale() {
             if (canvasScaleInstalled) return; canvasScaleInstalled = true;
@@ -3504,6 +3656,7 @@
             ensureStrip();
             dom.canvas.width = dom.playfield.clientWidth; dom.canvas.height = dom.playfield.clientHeight; // 枠線(border)を除いた内側のサイズ
             dom.stripCanvas.width = dom.canvas.width; dom.stripCanvas.height = dom.stripEl.clientHeight || 34;
+            updateUiOffset();   // 画面サイズが変わっても、分業モードの判定枠を中央に保つ
             invalidateFxPoints();
         }
         function resetGame() {
@@ -3681,13 +3834,15 @@
             optSuperDoron = dom.superDoronCheckbox.checked;
             optSkip = dom.skipCheckbox.checked;
             optInvertNotes = dom.invertNotesCheckbox.checked;
+            optBungyou = dom.bungyouCheckbox.checked;
+            updateUiOffset();   // 分業モードの切り替えに合わせて判定枠の位置を更新
             applyPlacementOption();
             isSingleHandBigNoteEnabled = dom.singleHandBigNoteCheckbox.checked;
             // 譜面の基準タイミングはTJAの#OFFSET（パース時に各ノーツの時刻へ反映済み）。
             // ここで足すのはその上からの微調整だけ：共通オフセット + 個別譜面オフセット（0.5ms刻みも有効）
             const globalOffset = parseFloat(dom.offsetInput.value) || 0;
             const individualOffset = parseFloat(dom.individualOffsetInput.value) || 0;
-            offset = globalOffset + individualOffset + CODE_OFFSET_MS;   // 画面の設定が0でも、コード側の固定オフセットが加わる   // 画面の設定が0でも、コード側の固定オフセットが加わる
+            offset = globalOffset + individualOffset + CODE_OFFSET_MS;   // 画面の設定が0でも、コード側の固定オフセットが加わる
 
             const audioReadyPromise = new Promise(resolve => {
                 if (useWebAudioMusic || dom.audioPlayer.readyState >= 4) {
@@ -3749,11 +3904,7 @@
                     if (dom.backgroundSelect) dom.backgroundSelect.value = 'none';
                 }
                 applyPlayBgColor();
-                // 動画が使えず画像・背景なしに切り替わった場合は、MOVIENOTESOFFSETを外してOFFSETのみで譜面を読み込み直す
-                if (parsedWithMovieNotes !== useMovieNotesOffset()) {
-                    const bm2 = osz_beatmaps[parseInt(dom.beatmapSelector.value, 10)];
-                    if (bm2) { const oldInfo2 = songInfo; if (parseTjaCourse(bm2)) songInfo = Object.assign({}, oldInfo2, { movieOffset: songInfo.movieOffset }); }
-                }
+                // 背景が動画→画像/なしに変わってもノーツのオフセットは変わらない（resolveTjaOffsetSec は背景に依存しない）ので、譜面の読み直しは不要
             }
 
             const bgVideoActive = !!(selectedBackgroundType === 'video' && availableBackgrounds.video && videoResult !== 'video_error');
@@ -3762,6 +3913,7 @@
             const mobileClock = IS_MOBILE_DEVICE || (MOBILE_AUDIO_CLOCK && IS_MOBILE_UA) || (PC_AUDIO_CLOCK && useWebAudioMusic);
             videoSoundOn = bgVideoActive && !mobileClock;
             videoSyncMuted = bgVideoActive && mobileClock;
+            videoSoundAudible = bgVideoActive;   // 背景が動画のときは音声ファイルの音楽を流さず、動画の音を鳴らす
             applyBgAudio();
             isStartingGame = false;
             isGameRunning = true;
@@ -3777,28 +3929,33 @@
             dom.audioPlayer.currentTime = 0;
             let videoPlayDelay = 0;
             let audioPlayDelay = 0;
+            let videoStartSecCalc = -1;   // 動画の開始位置(秒)。再生中の位置を読み戻さず、計算で決める（前回の位置が残ってずれるのを防ぐ）
             if (selectedBackgroundType === 'video' && availableBackgrounds.video) {
-                dom.backgroundVideo.currentTime = 0;
+                let vStart = 0;
                 if (videoOffsetMs > 0) {
                     videoPlayDelay = videoOffsetMs;
                 } else {
                     // 動画オフセットは動画側だけを動かす（音声と譜面の関係＝TJAのOFFSETは変えない）
-                    dom.backgroundVideo.currentTime = Math.abs(videoOffsetMs) / 1000;
+                    vStart = Math.abs(videoOffsetMs) / 1000;
                 }
                 // TJAのMOVIEOFFSET(秒)：OFFSETと同じ向き。正＝動画を先へ進めて開始、負＝動画の再生開始を遅らせる
                 const movieOffsetMs = (songInfo.movieOffset || 0) * 1000;
                 if (movieOffsetMs > 0) {
-                    dom.backgroundVideo.currentTime += movieOffsetMs / 1000;
+                    vStart += movieOffsetMs / 1000;
                 } else if (movieOffsetMs < 0) {
                     videoPlayDelay += -movieOffsetMs;
                 }
+                const vDur = dom.backgroundVideo.duration;
+                if (isFinite(vDur) && vDur > 0) vStart = Math.min(vStart, vDur);
+                videoStartSecCalc = vStart;
+                dom.backgroundVideo.currentTime = vStart;
             }
-            videoBaseSec = dom.backgroundVideo.currentTime || 0;
+            videoBaseSec = videoStartSecCalc >= 0 ? videoStartSecCalc : (dom.backgroundVideo.currentTime || 0);
             videoStartGameMs = videoPlayDelay;
             if (selectedBackgroundType === 'video' && availableBackgrounds.video && videoResult !== 'video_error') {
                 startLoadingSet(65, '動画を準備しています');
                 // 動画の準備（フレームを実際に描画させて温める）が終わるまで待つ。以前はカウントダウンと並行していたので、間に合わないと曲の頭でカクついていた
-                if (!_fastRun) await Promise.race([prerollBackgroundVideo(dom.backgroundVideo, dom.backgroundVideo.currentTime), new Promise(r => setTimeout(r, 12000))]);
+                await Promise.race([prerollBackgroundVideo(dom.backgroundVideo, videoBaseSec), new Promise(r => setTimeout(r, _fastRun ? 1500 : 12000))]);   // やり直しの時も動画を温める（省くと、開始直後の動画の遅れが毎回変わってずれる）
             }
             startLoadingSet(85, '画面を準備しています');
             await waitFrames(_fastRun ? 1 : 30);
@@ -3873,7 +4030,7 @@
                 // 譜面時間0msの瞬間を audioContext 時刻で決め、音楽もその時刻に合わせてサンプル精度で開始する
                 ctxZero = audioContext.currentTime + initialDelay / 1000;
                 // カウントダウン〜曲の頭の少し後までは performance.now() だけで進め、音声出力が安定してから音声時計に追従させる
-                smoothZero = performance.now() + initialDelay; smoothSynced = true; lastCtxSample = -1; lastSmoothSyncPerf = 0; clockFrozen = false; tgtFilt = null; fixedMapReset();
+                smoothZero = performance.now() + initialDelay; smoothSynced = true; lastCtxSample = -1; lastSmoothSyncPerf = 0; clockFrozen = false; tgtFilt = null; fixedMapReset(); fastSlewUntil = 0; videoLockedFor = -1; videoPlayStartPerf = 0;
                 { const z0 = audibleZeroPerf(); if (isFinite(z0) && Math.abs(z0 - smoothZero) < 1000) smoothZero = z0; }
                 clockErrRec = false; clockBiasApplied = loadClockBias(); smoothZero += clockBiasApplied;   // 前回までに測ったズレを先に織り込む   // 開始の時点から出力遅延ぶんを合わせておく（あとから寄せていく必要をなくす）
                 syncGateCtx = keepAliveWarm ? ctxZero - 1.2 : ctxZero + 0.35;   // デバイスが起きていれば、まだ音符が動き出す前のカウントダウン中から、少しずつ音声に合わせておく（曲の頭で補正が見えない）
@@ -3909,15 +4066,65 @@
         // 標本の古さは必ず「遅れる方向」にしか出ないので、多数の標本の最小値をとれば真の対応関係に収束し、端末・実行に依らず同じ値になる。
         let fixedMapMin = Infinity, fixedMapN = 0;
         const FIXED_MAP_MIN_SAMPLES = 40;
-        function fixedMapReset() { fixedMapMin = Infinity; fixedMapN = 0; }
-        function fixedMapSample() {
-            if (!FIXED_TJA_OFFSET) return;
+        // 画面の更新(約60回/秒)だけで標本をとると、音声時計の「刻みの境目」に当たるかどうかが実行ごとに変わり、最小値が数msぶれる。
+        // そこで開始直後の一定時間だけ、画面の更新とは別に高頻度（MessageChannelで連続）で標本をとり、刻みの境目を必ず拾う。
+        // 最小値は、実行ごとにほぼ同じ値(1ms未満の差)に収束するので、TJAの譜面と音の位置関係が毎回同じになる。
+        const FIXED_MAP_BURST_MS = 400;
+        let fixedMapT0 = 0, fixedMapBurstId = 0;
+        function fixedMapAdd() {
             const p = performance.now() - (audioContext.currentTime - ctxZero) * 1000;
             if (fixedMapN === 0 || p < fixedMapMin - 100) { fixedMapMin = p; fixedMapN = 1; return; }   // 初回、または大きく飛んだときはやり直し
             if (p < fixedMapMin) fixedMapMin = p;
             fixedMapN++;
         }
-        function fixedMapReady(gt0) { return !FIXED_TJA_OFFSET || fixedMapN >= FIXED_MAP_MIN_SAMPLES || gt0 >= 3000; }
+        function fixedMapReset() { fixedMapMin = Infinity; fixedMapN = 0; fixedMapT0 = 0; fixedMapBurstId++; videoMapMin = Infinity; videoMapN = 0; videoMapBurstId++; }
+        // 背景動画の音を使うとき：動画の再生位置(currentTime)も数十ms刻みでしか進まず、更新から何ms経ったかが毎回違う。
+        // 音声時計と同じく、古さは必ず「遅れる方向」にしか出ないので、多数の標本の最小値をとれば毎回ほぼ同じ値に収束する。
+        // 動画の音が鳴り始めてから2秒（時計合わせの間）、画面の更新とは別に高頻度で標本をとる。
+        let videoMapMin = Infinity, videoMapN = 0, videoMapBurstId = 0;
+        function videoSampleTarget(nowMs) {
+            const vEl = dom.backgroundVideo;
+            if (!(vEl && !vEl.paused && !vEl.ended && !vEl.seeking && vEl.readyState >= 3 && videoPlayStartPerf > 0 && nowMs - videoPlayStartPerf > 250)) return null;
+            return nowMs - ((vEl.currentTime - videoBaseSec) * 1000 + videoStartGameMs);
+        }
+        function videoMapAdd(nowMs) {
+            const v = videoSampleTarget(nowMs);
+            if (v === null) return;
+            if (videoMapN === 0 || v < videoMapMin - 100) { videoMapMin = v; videoMapN = 1; return; }   // 初回、または大きく飛んだときはやり直し
+            if (v < videoMapMin) videoMapMin = v;
+            videoMapN++;
+        }
+        function videoMapStartBurst(durationMs) {
+            const id = ++videoMapBurstId, t0 = performance.now();
+            try {
+                const mc = new MessageChannel();
+                mc.port1.onmessage = () => {
+                    const n = performance.now();
+                    if (id !== videoMapBurstId || n - t0 > durationMs) { mc.port1.close(); return; }
+                    videoMapAdd(n);
+                    mc.port2.postMessage(0);
+                };
+                mc.port2.postMessage(0);
+            } catch (e) { /* 使えない環境では画面の更新ごとの標本だけ */ }
+        }
+        function fixedMapStartBurst() {
+            const id = ++fixedMapBurstId;
+            try {
+                const mc = new MessageChannel();
+                mc.port1.onmessage = () => {
+                    if (id !== fixedMapBurstId || !audioContext || performance.now() - fixedMapT0 > FIXED_MAP_BURST_MS) { mc.port1.close(); return; }
+                    fixedMapAdd();
+                    mc.port2.postMessage(0);
+                };
+                mc.port2.postMessage(0);
+            } catch (e) { /* 使えない環境では従来どおり画面の更新ごとの標本だけ */ }
+        }
+        function fixedMapSample() {
+            if (!FIXED_TJA_OFFSET) return;
+            fixedMapAdd();
+            if (!fixedMapT0) { fixedMapT0 = performance.now(); fixedMapStartBurst(); }
+        }
+        function fixedMapReady(gt0) { return !FIXED_TJA_OFFSET || (fixedMapN >= FIXED_MAP_MIN_SAMPLES && performance.now() - fixedMapT0 >= FIXED_MAP_BURST_MS + 50) || gt0 >= 3000; }
         function audibleZeroPerf() {
             if (FIXED_TJA_OFFSET) return (fixedMapN > 0) ? fixedMapMin : performance.now() - (audioContext.currentTime - ctxZero) * 1000;
             try {
@@ -3944,12 +4151,13 @@
             if (videoSoundOn) {
                 const vEl = dom.backgroundVideo;
                 if (vEl && !vEl.paused && !vEl.ended && !vEl.seeking && vEl.readyState >= 3 && videoPlayStartPerf > 0 && nowMs - videoPlayStartPerf > 250) {
-                    const vTarget = nowMs - ((vEl.currentTime - videoBaseSec) * 1000 + videoStartGameMs);
+                    videoMapAdd(nowMs);
+                    const vTarget = (videoMapN >= 5) ? videoMapMin : nowMs - ((vEl.currentTime - videoBaseSec) * 1000 + videoStartGameMs);   // 多数の標本の最小値（毎回ほぼ同じ値）
                     if (Math.abs(vTarget - target) < 1500) { target = vTarget; videoLock = true; }
                 }
             }
             if (videoLock || !videoSoundOn) recordClockErr(target - smoothZero);   // 開始時に見込んだ時計と、実際に合わせる先とのズレを記録（次回の開始時に先に織り込む）
-            if (videoLock && videoLockedFor !== videoPlayStartPerf) { videoLockedFor = videoPlayStartPerf; fastSlewUntil = nowMs + 2000; if (Math.abs(target - smoothZero) > 300) { smoothZero = target; tgtFilt = target; smoothSynced = true; lastSmoothSyncPerf = nowMs; return; } }   // 大きくずれているときだけ即時に合わせる。それ以外は2秒かけて滑らかに寄せる（曲の始めにノーツが飛ばない）   // 動画の音が鳴り始めて最初の1回だけ、すぐに合わせる
+            if (videoLock && videoLockedFor !== videoPlayStartPerf) { videoLockedFor = videoPlayStartPerf; fastSlewUntil = nowMs + 2000; videoMapStartBurst(2100); if (Math.abs(target - smoothZero) > 300) { smoothZero = target; tgtFilt = target; smoothSynced = true; lastSmoothSyncPerf = nowMs; return; } }   // 大きくずれているときだけ即時に合わせる。それ以外は2秒かけて滑らかに寄せる（曲の始めにノーツが飛ばない）   // 動画の音が鳴り始めて最初の1回だけ、すぐに合わせる
             const firstSync = lastSmoothSyncPerf <= 0;   // 開始してから最初の音声時計合わせ
             const dt = lastSmoothSyncPerf > 0 ? Math.min(100, nowMs - lastSmoothSyncPerf) : 16;
             lastSmoothSyncPerf = nowMs;
@@ -4108,7 +4316,7 @@
         function ensureMusicGain() {
             if (!musicGainNode) {
                 musicGainNode = audioContext.createGain();
-                musicGainNode.gain.value = videoSoundOn ? 0 : (parseFloat(dom.musicVolumeSlider.value) || 0);
+                musicGainNode.gain.value = bgVideoOwnsSound() ? 0 : (parseFloat(dom.musicVolumeSlider.value) || 0);
                 musicGainNode.connect(audioContext.destination);
             }
         }
@@ -4142,7 +4350,7 @@
         async function getMusicBuffer() {
             if (!musicGainNode) {
                 musicGainNode = audioContext.createGain();
-                musicGainNode.gain.value = videoSoundOn ? 0 : parseFloat(dom.musicVolumeSlider.value);
+                musicGainNode.gain.value = bgVideoOwnsSound() ? 0 : parseFloat(dom.musicVolumeSlider.value);
                 musicGainNode.connect(audioContext.destination);
             }
             if (musicBuffer && musicBufferSrc === audioSrc) return musicBuffer;
@@ -4376,7 +4584,7 @@
         // ★スマホ・タブレットでもPCと全く同じ処理（描画・時計・音・背景動画）にするスイッチ。true＝PCと同じ処理 / false＝スマホ専用の軽量処理を使う（従来）
         const SAME_AS_PC_ON_MOBILE = true;
         const _COARSE_PTR = !SAME_AS_PC_ON_MOBILE && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);   // スマホ・タブレット（PCと同じ処理にする場合は常にfalse）
-        const PACE_MODE = _COARSE_PTR ? 'auto' : 'full';   // PC：毎フレーム描画 / スマホ：画面が重いときだけ等間隔に間引く
+        const PACE_MODE = IS_PHONE_GFX ? 'auto' : 'full';   // PC：毎フレーム描画 / スマホ：画面が重いときだけ等間隔に間引く
         const PACE_WIN = 90, PACE_HIGH_HZ_MS = 12.5, PACE_DROP_RATIO = 1.6, PACE_DROP_LIMIT = 0.15, PACE_RETRY_FIRST_MS = 20000, PACE_RETRY_MAX_MS = 240000;
         const pace = { dts: [], skip: false, ctr: 0, n: 0, bad: 0, retryAt: 0, retryGap: PACE_RETRY_FIRST_MS, probing: false };
         function paceReset() { pace.dts.length = 0; pace.n = 0; pace.bad = 0; }
@@ -4405,7 +4613,7 @@
         }
         // 描画は最大120FPSに制限する（144Hzの画面でも描画は120回/秒まで。判定・音・時計は毎フレーム動くので精度は変わらない）。
         // 60Hz以下の画面では何も変わらない。時刻ベースで刻むので、144Hzのように60で割り切れない画面でも平均60回/秒に揃う。
-        const MAX_FPS = 60, CAP_STEP_MS = MAX_FPS > 0 ? 1000 / MAX_FPS : 0;   // 0 = 無制限（画面の更新ごとに毎回描く。60Hzなら60、120Hzなら120、144Hzなら144回/秒）。数字を入れるとその回数/秒が上限になる
+        const MAX_FPS = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 0 : 0, CAP_STEP_MS = MAX_FPS > 0 ? 1000 / MAX_FPS : 0;   // PC（Windows・Mac）は上限120、スマホ・タブレットは60のまま   // 0 = 無制限（画面の更新ごとに毎回描く。60Hzなら60、120Hzなら120、144Hzなら144回/秒）。数字を入れるとその回数/秒が上限になる
         let capNextDraw = 0, capCtr = 0, capN = 0, capRaw = 0;
         let forceDrawOnce = false;   // キー/タッチを押した直後の1フレームは、60FPS上限や間引きに関係なく必ず描く（どのPC・画面でも、押した次の画面更新で反応が出る）
         function paceShouldDraw() {
@@ -4433,13 +4641,55 @@
             smFrameTs = expect + (ts - expect) * 0.08;
             return smFrameTs;
         }
+        // 画面の更新間隔(frameDtEma)の推定を、落ちたフレーム(約2倍の間隔)などの外れ値に引きずられないようにする。
+        // 以前は直近の値をそのまま平均に混ぜていたため、1回コマが落ちると推定が膨らみ、その後しばらく譜面の進みが速く→遅くとゆらいで見えていた。
+        // 直近15フレームの中央値に寄せるので、1〜2回のコマ落ちでは推定が動かない。画面の更新間隔が本当に変わったとき（別のモニターへ移動など）は素早く追従する。
+        const _dtRing = new Float64Array(15), _dtSort = new Float64Array(15); let _dtCount = 0;
+        function robustFrameDt(dt) {
+            _dtRing[_dtCount % 15] = dt; _dtCount++;
+            const n = Math.min(_dtCount, 15);
+            if (n < 5) return frameDtEma + (dt - frameDtEma) * 0.1;   // 最初の数フレームは従来どおり
+            for (let i = 0; i < n; i++) {   // 小さい配列なので挿入ソート（毎フレームの新しい配列は作らない）
+                const v = _dtRing[i]; let j = i - 1;
+                while (j >= 0 && _dtSort[j] > v) { _dtSort[j + 1] = _dtSort[j]; j--; }
+                _dtSort[j + 1] = v;
+            }
+            const med = (n & 1) ? _dtSort[n >> 1] : (_dtSort[(n >> 1) - 1] + _dtSort[n >> 1]) / 2;
+            if (Math.abs(med - frameDtEma) > frameDtEma * 0.25) return med;   // 更新間隔が本当に変わった：すぐ合わせる
+            return frameDtEma + (med - frameDtEma) * 0.15;
+        }
         function gameLoop(ts) {
             if (typeof ts === 'number' && ts > 0) {   // 1フレームの長さ（60Hz/120Hzなど）を実測して滑らかに追従
-                if (lastRafTs > 0) { const dt = ts - lastRafTs; if (dt > 2 && dt < 50) frameDtEma += (dt - frameDtEma) * 0.1; paceObserve(ts, dt); }
+                if (lastRafTs > 0) { const dt = ts - lastRafTs; if (dt > 2 && dt < 50) frameDtEma = robustFrameDt(dt); paceObserve(ts, dt); }
                 lastRafTs = ts;
             }
             renderNow = (typeof ts === 'number' && ts > 0) ? Math.min(smoothFrameTs(ts), performance.now()) : null;
-            try { gameLoopBody(); } finally { renderNow = null; }
+            if (PERF_HUD && renderNow !== null) { if (_phLastRN > 0) _phStep.push(renderNow - _phLastRN); _phLastRN = renderNow; }
+            const _pt0 = PERF_HUD ? performance.now() : 0;
+            try { gameLoopBody(); } finally { renderNow = null; if (PERF_HUD) perfHudTick(ts, performance.now() - _pt0); }
+        }
+        // 測定用の表示：URLの末尾に ?perf を付けて開いたときだけ、左下に重さの数字を出す（普段は何もしない）
+        const PERF_HUD = /[?&#]perf/.test(location.href);
+        let _ph = null, _phLast = 0, _phWin = [], _phBody = [], _phStep = [], _phLastRN = 0;
+        function perfHudTick(ts, bodyMs) {
+            if (!(ts > 0)) return;
+            if (_phLast > 0) { _phWin.push(ts - _phLast); _phBody.push(bodyMs); }
+            _phLast = ts;
+            if (_phWin.length < 30) return;
+            if (!_ph) { _ph = document.createElement('div'); _ph.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:2147483647;background:rgba(0,0,0,.75);color:#0f0;font:12px/1.4 monospace;padding:6px 8px;white-space:pre;pointer-events:none;'; document.body.appendChild(_ph); }
+            const n = _phWin.length, avg = _phWin.reduce((a, b) => a + b, 0) / n, mx = Math.max.apply(null, _phWin);
+            const bavg = _phBody.reduce((a, b) => a + b, 0) / n, bmx = Math.max.apply(null, _phBody);
+            const slow = _phWin.filter(d => d > avg * 1.6).length;
+            let v = '';
+            try { const e = dom.backgroundVideo; if (e && !e.paused && e.getVideoPlaybackQuality) { const q = e.getVideoPlaybackQuality(); v = '\nvideo ' + e.videoWidth + 'x' + e.videoHeight + '  dropped ' + q.droppedVideoFrames + '/' + q.totalVideoFrames; } } catch (e) {}
+            let au = '';
+            try { if (audioContext) au = '\naudio latency: base ' + ((audioContext.baseLatency || 0) * 1000).toFixed(0) + 'ms  output ' + ((audioContext.outputLatency || 0) * 1000).toFixed(0) + 'ms  (SEが鳴るまでの機器側の遅れ)'; } catch (e) {}
+            let stp = '';   // ノーツの位置に使う時刻の進み方：最大と最小の差が小さいほど等間隔（0.5ms以内なら描画上は滑らか）
+            if (_phStep.length) { const mn = Math.min.apply(null, _phStep), mx2 = Math.max.apply(null, _phStep); stp = '\nnote time step ' + mn.toFixed(2) + '〜' + mx2.toFixed(2) + 'ms'; _phStep = []; }
+            let mem = '';   // 長時間プレイの確認用：JSヒープ(Chromeのみ)・DOM要素数・鳴っているSE数。時間がたって増え続けるなら、どこかで溜まっている
+            try { const pm = performance.memory; mem = '\nheap ' + (pm ? (pm.usedJSHeapSize / 1048576).toFixed(0) + 'MB' : 'n/a') + '  DOM ' + document.getElementsByTagName('*').length + '  SE ' + seVoices.length; } catch (e) {}
+            _ph.textContent = 'fps ' + (1000 / avg).toFixed(0) + '  frame avg ' + avg.toFixed(1) + 'ms  max ' + mx.toFixed(0) + 'ms  slow ' + slow + '/' + n + '\nJS avg ' + bavg.toFixed(1) + 'ms  max ' + bmx.toFixed(1) + 'ms  dpr ' + (window.devicePixelRatio || 1) + '  ' + window.innerWidth + 'x' + window.innerHeight + v + au + stp + mem;
+            _phWin = []; _phBody = [];
         }
         let lastPieStep = -1;
         let frameElapsed = 0, frameElapsedAt = 0;   // 直近フレームの譜面時間と、その計算をした時刻（手動の判定をオートと同じ時刻にそろえるため）
@@ -4684,13 +4934,15 @@
                 dom.ctx.fillRect(0, 0, dom.canvas.width, dom.canvas.height);
             }
         }
+        // 分業モード：カッ（青）だけ左から流れる。ドン・風船・連打は右から（通常どおり）
+        function noteFlowSign(note) { return (optBungyou && note.type === 'katsu') ? -1 : 1; }
         function drawBarLines(elapsedTime) {
             const pixelMultiplier = getPixelMultiplier();
             dom.ctx.strokeStyle = '#FFFFFF';
             dom.ctx.lineWidth = 2;
             dom.ctx.globalAlpha = 0.85;
             // 音符と同様に、判定枠を通り抜けて太鼓の中心まで流れ、そこで見えなくなる
-            const DRUM_CENTER_X = JUDGE_POINT_X - 126;
+            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_POINT_X - 126;
             dom.ctx.save();
             dom.ctx.beginPath();
             dom.ctx.rect(DRUM_CENTER_X, 0, dom.canvas.width - DRUM_CENTER_X, dom.canvas.height);
@@ -4698,7 +4950,16 @@
             barLines.forEach(line => {
                 if (!isNoteActive(line)) return;
                 const timeToJudge = line.time - elapsedTime;
-                const x = JUDGE_POINT_X + timeToJudge * line.scrollSpeed * pixelMultiplier;
+                // 分業モード：小節線の上にカッ（青）がある小節線だけ左から流れる（通り過ぎたら消える）。それ以外は右から（通常どおり）
+                let flow = 1;
+                if (optBungyou) {
+                    if (line._kt === undefined) {
+                        line._kt = hitObjects.some(n => n.type === 'katsu' && Math.abs(n.time - line.time) < 1.5 &&
+                            (n.branch === line.branch || n.branch === undefined || n.branch === 'C' || line.branch === undefined || line.branch === 'C'));
+                    }
+                    if (line._kt) { if (timeToJudge < 0) return; flow = -1; }
+                }
+                const x = JUDGE_POINT_X + flow * timeToJudge * line.scrollSpeed * pixelMultiplier;
                 if (x < DRUM_CENTER_X - 10 || x > dom.canvas.width + 50) return;
                 dom.ctx.beginPath();
                 dom.ctx.moveTo(x, 0);
@@ -4709,7 +4970,10 @@
             dom.ctx.globalAlpha = 1.0;
         }
         
-        const IS_TOUCH_DEVICE = !SAME_AS_PC_ON_MOBILE && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);   // スマホ・タブレットだけ軽量描画（PCの描画は従来のまま）
+        const IS_MAC_DESKTOP = /Mac/.test(navigator.platform || navigator.userAgent || '') && !(navigator.maxTouchPoints > 1);   // Macのデスクトップ（iPadは除く）
+        const IS_TOUCH_DEVICE = IS_MAC_DESKTOP || IS_PHONE_GFX;   // スマホ・タブレットだけ軽量描画（PCの描画は従来のまま）
+        // 速い譜面の残像：1フレームの移動距離がこの値(px)を超えるノーツにだけ、薄い残像を重ねる。MOTION_TRAIL_MAX=0 で無効
+        const MOTION_TRAIL_MIN_PX = 22, MOTION_TRAIL_MAX = 2, MOTION_TRAIL_ALPHA = 0.32;
         const noteSprites = [];
         function getNoteSprite(idx, baseRadius, color) {
             let s = noteSprites[idx];
@@ -4736,23 +5000,26 @@
 
             // 太鼓(ドラム)アイコンの中心より左は描画しない。音符は太鼓の下に潜り込んだ状態で見えなくなる。
             // ドラム中心X = 180px + --ui-offset-x、判定枠X = 390px + --ui-offset-x なので差は常に210px
-            const DRUM_CENTER_X = JUDGE_POINT_X - 126;
+            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_POINT_X - 126;
             dom.ctx.save();
             dom.ctx.beginPath();
             dom.ctx.rect(DRUM_CENTER_X, 0, dom.canvas.width - DRUM_CENTER_X, dom.canvas.height);
             dom.ctx.clip();
 
+            for (let pass = 0; pass < (optBungyou ? 2 : 1); pass++)   // 分業モード：連打を先に描き、ドン・カッを連打の上に重ねる（通り過ぎる連打に、縁の音符が隠れない）
             for (let i = hitObjects.length - 1; i >= 0; i--) {
                 const note = hitObjects[i];
+                if (optBungyou && ((note.type === 'roll') !== (pass === 0))) continue;
 
-                // 見逃した音符・通り過ぎた連打/風船は、画面の左端まで流し切る
-                if ((note.judged && !note.missed && !note.passed) || !isNoteActive(note)) continue;
+                // 見逃した音符（不可）は、不可の判定時間に達した瞬間に消す。通り過ぎた連打/風船だけ画面の左端まで流し切る
+                if ((note.judged && !note.passed) || !isNoteActive(note)) continue;
+                if (!isAutoPlay && (note.type === 'don' || note.type === 'katsu') && elapsedTime >= note.time + HIT_WINDOW_GOOD) continue;   // 手動：遅い「可」で叩ける間（HIT_WINDOW_GOOD）は止めずに少しだけ流し、可の幅を過ぎた瞬間に消す（左端まで通り過ぎさせない）
                 // オート時：叩く瞬間（elapsedTime >= note.time）のフレームでは、音符を必ず判定枠の中心に止めて描画する
                 // （叩く処理は描画の後に走るため、補正しないと1フレーム分だけ判定枠を通り過ぎた位置で消える）
                 const timeToJudge = (isAutoPlay && (note.type === 'don' || note.type === 'katsu'))
                     ? Math.max(0, note.time - elapsedTime)
                     : note.time - elapsedTime;
-                const startX = JUDGE_POINT_X + timeToJudge * note.scrollSpeed * pixelMultiplier;
+                const startX = JUDGE_POINT_X + noteFlowSign(note) * timeToJudge * note.scrollSpeed * pixelMultiplier;
 
                 if (note.type === 'roll') {
                     const timeToEnd = note.endTime - elapsedTime;
@@ -4840,11 +5107,38 @@
                     // 参考画像に合わせた比率：黒フチ 6.5% / 白フチ 17.6% / 中心 約76%（半径に対する割合。大小どちらの音符も同じ形）
                     if (IS_TOUCH_DEVICE) {
                         const sp = getNoteSprite((note.isBig ? 2 : 0) + (color === '#F83838' ? 0 : 1), baseRadius, color);
+                        {   // 速い譜面の残像（PCと同じ。1フレームの移動が大きいときだけ）
+                            const trav = note.scrollSpeed * pixelMultiplier * frameDtEma * noteFlowSign(note), at = Math.abs(trav);
+                            if (at > MOTION_TRAIL_MIN_PX) {
+                                const n = Math.min(MOTION_TRAIL_MAX, Math.floor(at / MOTION_TRAIL_MIN_PX));
+                                for (let k = n; k >= 1; k--) { dom.ctx.globalAlpha = MOTION_TRAIL_ALPHA / k; dom.ctx.drawImage(sp.c, startX + trav * k / (n + 1) - sp.size / 2, y - sp.size / 2, sp.size, sp.size); }
+                                dom.ctx.globalAlpha = 1;
+                            }
+                        }
                         dom.ctx.drawImage(sp.c, startX - sp.size / 2, y - sp.size / 2, sp.size, sp.size);
                         continue;
                     }
                     const BLACK_BORDER_THICKNESS = baseRadius * NOTE_BLACK_RATIO;
                     const WHITE_BORDER_THICKNESS = baseRadius * NOTE_RING_RATIO;
+
+                    // 流れが速い譜面：1フレームで大きく動くと、ノーツがとびとびに見えて小刻みに震える。
+                    // 前のフレームまでの動きの途中に、薄い残像を重ねて、目に連続した動きとして見せる（遅い譜面・普通の速さでは何も描かない）
+                    {
+                        const trav = note.scrollSpeed * pixelMultiplier * frameDtEma * noteFlowSign(note);   // 1フレームで動く距離(px)
+                        const at = Math.abs(trav);
+                        if (at > MOTION_TRAIL_MIN_PX) {
+                            const n = Math.min(MOTION_TRAIL_MAX, Math.floor(at / MOTION_TRAIL_MIN_PX));
+                            const rIn1 = baseRadius - BLACK_BORDER_THICKNESS, rIn2 = rIn1 - WHITE_BORDER_THICKNESS;
+                            for (let k = n; k >= 1; k--) {   // 古い（遠い）ほうから薄く重ねる
+                                const gx = startX + trav * k / (n + 1);
+                                dom.ctx.globalAlpha = MOTION_TRAIL_ALPHA / k;
+                                dom.ctx.fillStyle = BLACK_BORDER; dom.ctx.beginPath(); dom.ctx.arc(gx, y, baseRadius, 0, Math.PI * 2); dom.ctx.fill();
+                                dom.ctx.fillStyle = BEIGE_RING; dom.ctx.beginPath(); dom.ctx.arc(gx, y, rIn1, 0, Math.PI * 2); dom.ctx.fill();
+                                dom.ctx.fillStyle = color; dom.ctx.beginPath(); dom.ctx.arc(gx, y, rIn2, 0, Math.PI * 2); dom.ctx.fill();
+                            }
+                            dom.ctx.globalAlpha = 1;
+                        }
+                    }
 
                     dom.ctx.fillStyle = BLACK_BORDER;
                     dom.ctx.beginPath();
@@ -4894,7 +5188,7 @@
             if (!cv || !ctx) return;
             ctx.clearRect(0, 0, cv.width, cv.height);
             const pixelMultiplier = getPixelMultiplier();
-            const DRUM_CENTER_X = JUDGE_POINT_X - 126;
+            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_POINT_X - 126;
             ctx.save();
             ctx.beginPath();
             const visibleWidth = laneCoverPercentage > 0 ? cv.width * (1 - laneCoverPercentage / 100) : cv.width;
@@ -4911,7 +5205,8 @@
             const cy = cv.height / 2 + 1;
             for (let i = 0; i < hitObjects.length; i++) {
                 const note = hitObjects[i];
-                if (!note.label || !isNoteActive(note) || (note.judged && !note.missed && !note.passed)) continue;
+                if (!note.label || !isNoteActive(note) || (note.judged && !note.passed)) continue;
+                if (!isAutoPlay && (note.type === 'don' || note.type === 'katsu') && elapsedTime >= note.time + HIT_WINDOW_GOOD) continue;
                 if (note.type === 'roll') {
                     const rx = JUDGE_POINT_X + (note.time - elapsedTime) * note.scrollSpeed * pixelMultiplier;
                     const endX = JUDGE_POINT_X + (note.endTime - elapsedTime) * note.scrollSpeed * pixelMultiplier;
@@ -4943,7 +5238,7 @@
                     continue;
                 }
                 const timeToJudge = isAutoPlay ? Math.max(0, note.time - elapsedTime) : note.time - elapsedTime;
-                const x = JUDGE_POINT_X + timeToJudge * note.scrollSpeed * pixelMultiplier;
+                const x = JUDGE_POINT_X + noteFlowSign(note) * timeToJudge * note.scrollSpeed * pixelMultiplier;
                 if (x > cv.width + 60) continue;
                 if (x < DRUM_CENTER_X - 60) continue;
                 const ns = getLabelSprite(optInvertNotes ? note.label.replace(/ドン|カッ|ド|カ/g, m => ({ 'ドン': 'カッ', 'カッ': 'ドン', 'ド': 'カ', 'カ': 'ド' })[m]) : note.label, fontSize, cv.height, cy);   // 音符反転：文字も入れ替える
@@ -5035,7 +5330,10 @@
             const touchOfs = 0;   // タッチ太鼓オフセット項目は削除（常に0）   // タッチ太鼓オフセット(ms)：タッチ太鼓で叩いたときだけ適用
             // オートプレイと同じ時刻で判定する：オートは毎フレームの譜面時間(frameElapsed)で打つので、手動もその直近フレームの時間を使う
             // ＝画面に描かれている譜面の位置とそのまま一致する。フレームが50ms以上止まっていたとき（ポーズ復帰直後など）だけ、その場の時刻で計算する
-            const elapsedTime = ((frameElapsedAt > 0 && performance.now() - frameElapsedAt < 50) ? frameElapsed : getGameTime() - offset) - inputLag - touchOfs;
+            // キーが実際に押された時刻(e.timeStamp)を使い、前フレームの時刻ではなく「押した瞬間の譜面時間」で判定する（フレーム間隔ぶんの誤差をなくす。誤差は1ms未満）
+            const _evTs = touchEventTs || e.timeStamp, _nowP = performance.now();
+            const _pressLag = (_evTs > 0 && _evTs <= _nowP && _nowP - _evTs < 50) ? (_nowP - _evTs) : 0;
+            const elapsedTime = getGameTime() - offset - _pressLag - inputLag - touchOfs;
             // 手動SE：キーを押した瞬間にそのまま鳴らす（SEの遅れ補正・SEオフセットは使わない＝0固定）
             const seOfs = 0;
             // （SEは上で、キーを押した直後に鳴らし済み）
@@ -5309,7 +5607,7 @@
                 if (dom.gaugeFillHot) dom.gaugeFillHot.style.backgroundPosition = '';
                 return;
             }
-            if (rbLastT > 0 && t >= rbLastT && t - rbLastT < 15) { rbRafId = requestAnimationFrame(rainbowTick); return; }   // 120Hz画面でも虹の更新は最大60回/秒
+            if (rbLastT > 0 && t >= rbLastT && t - rbLastT < ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 15 : 0)) { rbRafId = requestAnimationFrame(rainbowTick); return; }   // PCは120Hz画面で毎フレーム更新（120回/秒）、スマホ・タブレットは最大60回/秒
             rbLastT = t;
             const x = ((t % RAINBOW_LOOP_MS) / RAINBOW_LOOP_MS) * rbLenPx;   // RAINBOW_LOOP_MS で1周
             dom.gaugeFill.style.backgroundPosition = x + 'px 0';
@@ -5421,7 +5719,7 @@
             }
         }
         function fxFlash(layer, x, y, size, color) {
-            const d = fxDiv(`width:${size}px;height:${size}px;border-radius:50%;${IS_TOUCH_DEVICE ? '' : 'mix-blend-mode:screen;'}background:radial-gradient(circle, rgba(255,255,255,0.95) 0%, ${color} 38%, rgba(255,160,0,0) 70%);`);
+            const d = fxDiv(`width:${size}px;height:${size}px;border-radius:50%;${(IS_TOUCH_DEVICE || document.documentElement.classList.contains('is-mac-desktop')) ? '' : 'mix-blend-mode:screen;'}background:radial-gradient(circle, rgba(255,255,255,0.95) 0%, ${color} 38%, rgba(255,160,0,0) 70%);`);
             layer.appendChild(d);
             const a = d.animate([
                 { transform: `translate(${x - size / 2}px,${y - size / 2}px) scale(0.35)`, opacity: 1 },
@@ -5999,7 +6297,7 @@
                 dom.backgroundVideo.currentTime = 0;
                 resetBgVideoQuality();
             }
-            videoSoundOn = false; videoSyncMuted = false; applyBgAudio();   // 試聴など、ゲーム外では音声ファイルの音楽を通常の音量に戻す
+            videoSoundOn = false; videoSyncMuted = false; videoSoundAudible = false; applyBgAudio();   // 試聴など、ゲーム外では音声ファイルの音楽を通常の音量に戻す
             dom.pauseOverlay.style.display = 'none';
             dom.resultsOverlay.style.display = 'none';
             dom.gameContainer.classList.remove('playing');
@@ -6102,6 +6400,8 @@
         // 背景が動画のとき：音声ファイルの音楽は音量0（譜面の時計としては動かし続ける）にして、動画の音を流す。
         // 背景が画像・なしのとき：音声ファイルの音楽を流し、動画は消音。曲の音量スライダーは、鳴らす側（動画 or 音楽）に効く。
         let videoSoundOn = false;
+        let videoSoundAudible = false;   // 背景が動画のとき true：音声ファイルの音楽は消音し（時計用に裏では動かす）、動画の音だけを鳴らす
+        function bgVideoOwnsSound() { return videoSoundOn || videoSoundAudible; }
         let videoSyncMuted = false;   // 消音の背景動画を、音声ファイル基準の譜面の時計に合わせ続ける（スマホ用）
         const PC_AUDIO_CLOCK = true;   // PCでも譜面の時計を音声ファイル基準にする（true）。動画の再生開始・デコード遅延は端末ごとに違うため、動画の音を基準にすると端末ごとにオフセットがずれる。音声ファイルが読めない時だけ従来どおり動画の音
         const MOBILE_AUDIO_CLOCK = true;   // スマホの譜面の時計を、音声ファイル基準にする（true）か、PCと同じ動画の音基準にする（false）
@@ -6125,13 +6425,13 @@
         function applyBgAudio() {
             const v = parseFloat(dom.musicVolumeSlider.value);
             const vol = isNaN(v) ? 1 : Math.max(0, Math.min(1, v));
-            const musicVol = videoSoundOn ? 0 : vol;
+            const musicVol = bgVideoOwnsSound() ? 0 : vol;
             dom.audioPlayer.volume = musicVol;
-            dom.audioPlayer.muted = !!videoSoundOn;   // 背景が動画のときは音声ファイル(<audio>)を確実に消音
+            dom.audioPlayer.muted = !!bgVideoOwnsSound();   // 背景が動画のときは音声ファイル(<audio>)を確実に消音
             if (musicGainNode) musicGainNode.gain.value = musicVol;
             if (dom.backgroundVideo) {
                 dom.backgroundVideo.volume = vol;
-                dom.backgroundVideo.muted = !videoSoundOn;
+                dom.backgroundVideo.muted = !bgVideoOwnsSound();
             }
         }
         // 背景動画（＝流れている音）を、譜面の時計に常に合わせ続ける。
@@ -6172,8 +6472,8 @@
         // コマ落ち（動画の落ちたフレーム）やゲーム画面の描画の遅れを監視し、重いと判断したら背景動画の描画解像度を段階的に下げる。
         // 動画の再生位置・音・譜面の時計には一切触れない（見た目の解像度だけを下げる）。上げ戻しはしない（行き来してカクつくのを防ぐため）。
         const BG_VIDEO_SCALES = [1, 0.75, 0.5, 0.35];   // 0=元の画質 → 3=最も低画質（映像は消さず、動きの滑らかさを優先する）
-        const BG_MIN_LEVEL = IS_MOBILE_DEVICE ? 2 : 0;   // スマホ・タブレットは、最初から画質を下げた(0.5倍)状態で始め、元の画質には戻さない。コマ落ちが出れば、さらに0.35倍まで下げる
-        let bgVideoLevel = IS_MOBILE_DEVICE ? 2 : 0, bgqLastCheck = 0, bgqLastChange = 0, bgqPrevDropped = 0, bgqPrevTotal = 0, bgqBadStreak = 0;
+        const BG_MIN_LEVEL = IS_PHONE_GFX ? 2 : 0;   // スマホ・タブレットは、最初から画質を下げた(0.5倍)状態で始め、元の画質には戻さない。コマ落ちが出れば、さらに0.35倍まで下げる
+        let bgVideoLevel = IS_PHONE_GFX ? 2 : 0, bgqLastCheck = 0, bgqLastChange = 0, bgqPrevDropped = 0, bgqPrevTotal = 0, bgqBadStreak = 0;
         // PC：背景動画の描画サイズを 1920x1080(1080p) までに抑える。4Kなど大きい画面でも動画の描画は1080p相当になり、軽く滑らかに動く（見た目の大きさは変わらない）。
         // 画面が1080p以下なら何も変わらない。スマホは従来どおり（下の画質の自動調整が担当）。
         const BG_PC_MAX_W = 1920, BG_PC_MAX_H = 1080;
@@ -6244,7 +6544,7 @@
             vEl.playbackRate = 1;
             videoPlayStartPerf = performance.now(); lastVideoSyncPerf = 0;
             bgqGraceUntil = performance.now() + 2500;
-            vEl.muted = !videoSoundOn;
+            vEl.muted = !bgVideoOwnsSound();
             let p;
             try { p = vEl.play(); } catch (e) { return; }
             if (p && p.catch) p.catch(() => {
@@ -6302,6 +6602,7 @@
                 dom.skipCheckbox.addEventListener('change', saveSettings);
                 dom.hidePauseCheckbox.addEventListener('change', () => { applyHidePauseButton(); saveSettings(); });
                 dom.invertNotesCheckbox.addEventListener('change', saveSettings);
+        dom.bungyouCheckbox.addEventListener('change', saveSettings);
                 dom.individualOffsetInput.addEventListener('change', saveTaikoBeatmapSpecificSettings);
                 dom.saveSongToPcButton.addEventListener('click', saveSongToPc);
                 dom.resumeButton.addEventListener('click', togglePause);
@@ -6408,5 +6709,6 @@
     if (document.readyState === 'complete') schedule(); else window.addEventListener('load', schedule);
 })();
 </script>
+
 
 </body></html>
