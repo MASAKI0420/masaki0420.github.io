@@ -40,6 +40,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #out{margin-top:24px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
 #out img{max-width:100%;height:auto;display:block;margin:0 auto 14px;background:repeating-conic-gradient(#0000000d 0 25%,transparent 0 50%) 0 0/16px 16px}
 #out p{margin:0 0 12px;font-size:14px;color:var(--sub)}
+.tabs{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+.tabs label{cursor:pointer}
+.tabs input{position:absolute;opacity:0}
+.tabs span{display:inline-block;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:14px}
+.tabs input:checked+span{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tabs input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+#splitBox{margin-top:24px}
+#frames{margin-top:24px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:14px}
+#grid a{display:block;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px;text-decoration:none;color:var(--sub);font-size:12px;text-align:center;overflow:hidden}
+#grid img{width:100%;height:90px;object-fit:contain;display:block;margin-bottom:4px;background:repeating-conic-gradient(#0000000d 0 25%,transparent 0 50%) 0 0/12px 12px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -49,15 +60,28 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <h1>GIF変換</h1>
 <p class="lead">画像(複数可)または動画を選ぶと、アニメーションGIFに変換します。処理はすべてこの端末のブラウザ内で行われ、ファイルは外部に送信されません。</p>
 
+<div class="tabs" role="radiogroup" aria-label="モード">
+  <label><input type="radio" name="tab" value="make" checked><span>GIFを作る</span></label>
+  <label><input type="radio" name="tab" value="split"><span>GIFを1枚ずつの画像にする</span></label>
+</div>
 <div id="drop" role="button" tabindex="0" aria-label="ファイルを選ぶ">
   <strong>ファイルをここにドロップ</strong>
-  <span>または、下のボタンから「ファイル」アプリ内の画像・動画を選びます。画像は複数選べます(ファイル名順に並びます)</span>
+  <span id="dropHint">または、下のボタンから「ファイル」アプリ内の画像・動画を選びます。画像は複数選べます(ファイル名順に並びます)</span>
   <div class="pick">
     <span class="btn">ファイルから選ぶ</span>
   </div>
   <input id="fileAny" type="file" accept="*/*" multiple>
 </div>
 <ul id="list"></ul>
+
+<div id="splitBox" hidden>
+  <div class="grid">
+    <label class="f">保存する画像の形式
+      <select id="fmt"><option value="png">PNG(高画質)</option><option value="jpeg">JPEG(軽い)</option></select>
+    </label>
+  </div>
+  <button id="splitRun" style="margin-top:24px" disabled>画像に分解</button>
+</div>
 
 <fieldset id="settings" hidden>
   <div class="grid">
@@ -83,6 +107,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <p id="info"></p>
   <a id="dl" class="btn" download="output.gif">GIFを保存</a>
 </section>
+
+<section id="frames" hidden>
+  <p id="fInfo" style="margin:0 0 12px;font-size:14px;color:var(--sub)"></p>
+  <a id="zip" class="btn" download="frames.zip">すべてZIPで保存</a>
+  <div id="grid"></div>
+</section>
 </main>
 
 <script>
@@ -106,6 +136,7 @@ function msg(t, err) { const m = $('#msg'); m.textContent = t; m.className = err
 function progress(p) { $('#bar').hidden = false; $('#bar i').style.width = Math.round(p * 100) + '%'; }
 
 async function setFiles(list) {
+  if (tab === 'split') { setSplitFile(list); return; }
   const kind = f => (f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(f.name)) ? 'image'
     : (f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name)) ? 'video' : null;
   const arr = [...list].filter(kind);
@@ -352,6 +383,97 @@ async function convert() {
   }
 }
 $('#run').addEventListener('click', convert);
+
+/* ---------- GIFを1枚ずつの画像に分解 ---------- */
+let tab = 'make', splitFile = null, frameURLs = [];
+const HINT_MAKE = $('#dropHint').textContent;
+const HINT_SPLIT = 'または、下のボタンから「ファイル」アプリ内のGIFアニメーションを選びます';
+function applyTab() {
+  tab = document.querySelector('input[name=tab]:checked').value;
+  files = []; splitFile = null;
+  $('#list').innerHTML = '';
+  $('#settings').hidden = true;
+  $('#run').hidden = tab === 'split'; $('#run').disabled = true;
+  $('#splitBox').hidden = tab !== 'split'; $('#splitRun').disabled = true;
+  $('#out').hidden = true; $('#frames').hidden = true; $('#bar').hidden = true;
+  $('#dropHint').textContent = tab === 'split' ? HINT_SPLIT : HINT_MAKE;
+  msg('');
+}
+document.querySelectorAll('input[name=tab]').forEach(r => r.addEventListener('change', applyTab));
+
+function setSplitFile(list) {
+  const g = [...list].find(f => f.type === 'image/gif' || /\.gif$/i.test(f.name));
+  if (!g) { msg('GIFファイルを選んでください。', true); return; }
+  splitFile = g;
+  $('#list').innerHTML = '';
+  const li = document.createElement('li'); li.textContent = g.name; $('#list').append(li);
+  $('#splitRun').disabled = false; $('#frames').hidden = true; $('#bar').hidden = true; msg('');
+}
+
+const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = ~0; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+async function makeZip(entries) {
+  const enc = new TextEncoder(), parts = [], cd = []; let off = 0;
+  for (const e of entries) {
+    const data = new Uint8Array(await e.blob.arrayBuffer()), nm = enc.encode(e.name), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(12, 0x21, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(lh, nm, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(14, 0x21, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cd.push(ch, nm);
+    off += 30 + nm.length + data.length;
+  }
+  const size = cd.reduce((a, x) => a + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, end], { type: 'application/zip' });
+}
+
+async function splitGif() {
+  if (!('ImageDecoder' in window)) { msg('このブラウザはGIFの分解に対応していません。Chromeなど新しいブラウザで開いてください。', true); return; }
+  const btn = $('#splitRun'); btn.disabled = true; $('#frames').hidden = true; msg('GIFを読み込んでいます…'); progress(0);
+  frameURLs.forEach(u => URL.revokeObjectURL(u)); frameURLs = [];
+  let dec;
+  try {
+    dec = new ImageDecoder({ data: await splitFile.arrayBuffer(), type: 'image/gif' });
+    await dec.tracks.ready; await dec.completed;
+    const n = dec.tracks.selectedTrack.frameCount;
+    const png = $('#fmt').value === 'png', mime = png ? 'image/png' : 'image/jpeg', ext = png ? 'png' : 'jpg';
+    const base = splitFile.name.replace(/\.[^.]+$/, ''), pad = Math.max(3, String(n).length);
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    const entries = [], grid = $('#grid'); grid.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      canvas.width = image.displayWidth; canvas.height = image.displayHeight;
+      if (png) ctx.clearRect(0, 0, canvas.width, canvas.height); else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.drawImage(image, 0, 0); image.close();
+      const blob = await new Promise(r => canvas.toBlob(r, mime, 0.92));
+      const name = `${base}_${String(i + 1).padStart(pad, '0')}.${ext}`;
+      entries.push({ name, blob });
+      const url = URL.createObjectURL(blob); frameURLs.push(url);
+      const a = document.createElement('a'); a.href = url; a.download = name;
+      const im = document.createElement('img'); im.src = url; im.alt = name;
+      a.append(im, document.createTextNode(`${i + 1}枚目`)); grid.append(a);
+      progress((i + 1) / n);
+      if (i % 2 === 0) { msg(`画像を作っています… ${i + 1} / ${n}`); await tick(); }
+    }
+    msg('ZIPを作っています…'); await tick();
+    const zipURL = URL.createObjectURL(await makeZip(entries)); frameURLs.push(zipURL);
+    $('#zip').href = zipURL; $('#zip').download = base + '_frames.zip';
+    $('#fInfo').textContent = `${n}枚に分解しました(${canvas.width} × ${canvas.height}px)。画像をタップすると1枚ずつ保存できます。`;
+    $('#frames').hidden = false; msg('分解が完了しました。');
+  } catch (e) {
+    msg('GIFを分解できませんでした。' + (e.message ? ' (' + e.message + ')' : ''), true); $('#bar').hidden = true;
+  } finally {
+    if (dec) dec.close();
+    btn.disabled = false;
+  }
+}
+$('#splitRun').addEventListener('click', splitGif);
 </script>
 </body>
 </html>
