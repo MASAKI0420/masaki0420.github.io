@@ -14,9 +14,12 @@ h1{font-size:28px;line-height:1.3;margin:0 0 6px;letter-spacing:.02em}
 .lead{color:var(--sub);margin:0 0 24px}
 #drop{display:block;border:2px dashed var(--line);border-radius:10px;background:var(--surface);padding:32px 20px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
 #drop.over,#drop:focus-within{border-color:var(--accent)}
+#drop:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #drop strong{display:block;font-size:18px}
 #drop span{color:var(--sub);font-size:14px}
-#file{position:absolute;opacity:0;width:1px;height:1px}
+#fileAny{position:absolute;opacity:0;width:1px;height:1px}
+.pick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+#drop .pick .btn{cursor:pointer;color:#000;font-size:16px}
 #list{margin:12px 0 0;padding:0;list-style:none;font-size:14px;color:var(--sub)}
 #list li{padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 fieldset{border:0;padding:0;margin:24px 0 0}
@@ -46,11 +49,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <h1>GIF変換</h1>
 <p class="lead">画像(複数可)または動画を選ぶと、アニメーションGIFに変換します。処理はすべてこの端末のブラウザ内で行われ、ファイルは外部に送信されません。</p>
 
-<label id="drop" for="file">
-  <strong>ファイルを選ぶか、ここにドロップ</strong>
-  <span>画像(PNG・JPEG・WebPなど)を複数選ぶとパラパラ漫画に、動画(MP4・WebMなど)を選ぶとその一部をGIFにします</span>
-  <input id="file" type="file" accept="image/*,video/*" multiple>
-</label>
+<div id="drop" role="button" tabindex="0" aria-label="ファイルを選ぶ">
+  <strong>ファイルをここにドロップ</strong>
+  <span>または、下のボタンから「ファイル」アプリ内の画像・動画を選びます。画像は複数選べます(ファイル名順に並びます)</span>
+  <div class="pick">
+    <span class="btn">ファイルから選ぶ</span>
+  </div>
+  <input id="fileAny" type="file" accept="*/*" multiple>
+</div>
 <ul id="list"></ul>
 
 <fieldset id="settings" hidden>
@@ -85,21 +91,28 @@ const tick = () => new Promise(r => setTimeout(r));
 let files = [], mode = null, outURL = null;
 
 /* ---------- ファイル選択 ---------- */
-const drop = $('#drop'), inp = $('#file');
+const drop = $('#drop');
 ['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', ev => setFiles(ev.dataTransfer.files));
-inp.addEventListener('change', () => setFiles(inp.files));
+/* Android Chromeは種類を絞らない/画像・動画を指定すると「カメラ」などの選択肢を先に出す。
+   画像・動画に該当しない拡張子を1つだけ指定すると、選択肢を挟まずファイル選択画面が直接開く。 */
+if (/Android/i.test(navigator.userAgent)) $('#fileAny').setAttribute('accept', '.gifsrc');
+drop.addEventListener('click', e => { if (e.target !== $('#fileAny')) $('#fileAny').click(); });
+drop.addEventListener('keydown', e => { if (e.target === drop && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#fileAny').click(); } });
+$('#fileAny').addEventListener('change', e => { setFiles(e.target.files); e.target.value = ''; });
 
 function msg(t, err) { const m = $('#msg'); m.textContent = t; m.className = err ? 'err' : ''; }
 function progress(p) { $('#bar').hidden = false; $('#bar i').style.width = Math.round(p * 100) + '%'; }
 
 async function setFiles(list) {
-  const arr = [...list].filter(f => /^(image|video)\//.test(f.type));
+  const kind = f => (f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(f.name)) ? 'image'
+    : (f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name)) ? 'video' : null;
+  const arr = [...list].filter(kind);
   if (!arr.length) { msg('画像または動画ファイルを選んでください。', true); return; }
-  mode = arr[0].type.startsWith('video/') ? 'video' : 'image';
+  mode = kind(arr[0]);
   files = mode === 'video' ? [arr[0]]
-    : arr.filter(f => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    : arr.filter(f => kind(f) === 'image').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   $('#list').innerHTML = '';
   files.forEach(f => { const li = document.createElement('li'); li.textContent = f.name; $('#list').append(li); });
   $('#settings').hidden = false;
