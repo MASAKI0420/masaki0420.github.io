@@ -1309,12 +1309,23 @@ async function search(q){
 $("q").addEventListener("input",suggest);
 $("f").addEventListener("submit",e=>{e.preventDefault();const q=$("q").value.trim();if(q){$("q").blur();search(q)}});
 // 今いる場所をGPSで取得(前に取った位置は使わず、毎回取り直す)。精度の高い位置を優先し、取れなければ端末の位置で代用
-function gpsNow(ms){
+function gpsNow(ms){ // 端末が覚えている位置ですぐ表示 → そのあとGPSで正確な位置に自動で直す
   return new Promise((ok,ng)=>{
     if(!navigator.geolocation||!window.isSecureContext){ng({code:0});return}
-    navigator.geolocation.getCurrentPosition(p=>ok(p),()=>{
-      navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:false,maximumAge:0,timeout:ms||15000});
-    },{enableHighAccuracy:true,maximumAge:0,timeout:ms||15000});
+    let best=null,shown=null,err=null,id=null,done=false;
+    const limit=ms||15000,good=25; // ±25m以内になったら終わり
+    const far=(a,b)=>{const y=(a.coords.latitude-b.coords.latitude)*111000,x=(a.coords.longitude-b.coords.longitude)*111000*Math.cos(a.coords.latitude*Math.PI/180);return Math.hypot(x,y)};
+    const end=()=>{if(done)return;done=true;clearTimeout(t);if(id!=null)navigator.geolocation.clearWatch(id);if(!shown)best?ok(best):ng(err||{code:3})};
+    const t=setTimeout(end,limit);
+    const take=p=>{
+      if(done||(best&&p.coords.accuracy>=best.coords.accuracy))return;
+      best=p;
+      if(!shown){shown=p;ok(p)} // 最初の位置ですぐ表示
+      else if(far(shown,p)>30&&cur&&cur.name==="現在地"){shown=p;load(p.coords.latitude,p.coords.longitude,"現在地")} // より正確な位置に直す
+      if(p.coords.accuracy<=good)end();
+    };
+    navigator.geolocation.getCurrentPosition(take,()=>{},{enableHighAccuracy:false,maximumAge:600000,timeout:2500}); // すぐ返る位置
+    id=navigator.geolocation.watchPosition(take,e=>{err=e;if(e.code===1)end()},{enableHighAccuracy:true,maximumAge:0,timeout:limit});
   });
 }
 function gpsWhy(e){ // 位置情報が取れなかった理由
