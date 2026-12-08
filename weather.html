@@ -1337,18 +1337,21 @@ function gpsNow(ms,onFix){ // 10秒かけてGPSの位置を集め、いちばん
 function gpsQuick(){
   return new Promise((ok,ng)=>{
     if(!navigator.geolocation||!window.isSecureContext){ng();return}
-    navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:false,maximumAge:30000,timeout:3000}); // 今いる場所(古い位置は使わない)
+    navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:false,maximumAge:0,timeout:3000}); // 押すたびに今いる場所を新しく取る(覚えている位置は使わない)
   });
 }
 // 現在地をすぐ表示し、裏で10秒かけて取った正確な位置に差し替える
+let hereGen=0;
 async function hereLoad(){
+  const g=++hereGen; // 押すたびに新しく取り直す(前の取得は使わない)
   let fin=false,shown=null;
-  const show=p=>{if(fin||shown)return;shown=p.coords;msg("");load(p.coords.latitude,p.coords.longitude,"現在地")}; // 最初に届いた今の位置ですぐ表示
+  const show=p=>{if(fin||shown||g!==hereGen)return;shown=p.coords;msg("");load(p.coords.latitude,p.coords.longitude,"現在地")}; // 最初に届いた今の位置ですぐ表示
   msg("現在地を取得中…");
   const acc=gpsNow(10000,show);
   gpsQuick().then(show).catch(()=>{});
   try{
     const p=await acc;fin=true;
+    if(g!==hereGen)return; // あとから押された方を優先
     const moved=!shown||Math.hypot((p.coords.latitude-shown.latitude)*111000,(p.coords.longitude-shown.longitude)*111000*Math.cos(p.coords.latitude*Math.PI/180))>15;
     if(moved&&(!shown||(cur&&cur.name==="現在地")))await load(p.coords.latitude,p.coords.longitude,"現在地"); // ずれていたら正確な位置に直す。別の地点に切り替えていたら戻さない
   }catch(e){fin=true;if(!shown)throw e}
