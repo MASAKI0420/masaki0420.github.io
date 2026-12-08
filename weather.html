@@ -1014,6 +1014,7 @@ async function load(lat,lon,name){
     const res=await fetch(u);if(!res.ok)throw 0;
     const d=await res.json();d.latitude=lat;d.longitude=lon; /* 地図の印は予報の格子点ではなく、選んだ場所(駅など)の真上に置く */render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
     if(stMk&&map){map.removeLayer(stMk);stMk=null}
+    if(name==="現在地")gpsFollow();else gpsStop(); // 現在地のときだけGPSを見続ける
     if(name==="現在地")areaOf(lat,lon).then(area=>{here={area,lat,lon};if(cur&&cur.name==="現在地")$("parea").textContent=area||"";try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
     try{localStorage.setItem("wxlast",JSON.stringify({lat,lon,name,at:Date.now(),d}))}catch(e){} // 次回すぐ表示する用
@@ -1313,7 +1314,7 @@ function gpsNow(ms){ // 端末が覚えている位置ですぐ表示 → その
   return new Promise((ok,ng)=>{
     if(!navigator.geolocation||!window.isSecureContext){ng({code:0});return}
     let best=null,shown=null,err=null,id=null,done=false;
-    const limit=ms||15000,good=25; // ±25m以内になったら終わり
+    const limit=ms||30000,good=10; // ±10m以内になるまで正確な位置を探す
     const far=(a,b)=>{const y=(a.coords.latitude-b.coords.latitude)*111000,x=(a.coords.longitude-b.coords.longitude)*111000*Math.cos(a.coords.latitude*Math.PI/180);return Math.hypot(x,y)};
     const end=()=>{if(done)return;done=true;clearTimeout(t);if(id!=null)navigator.geolocation.clearWatch(id);if(!shown)best?ok(best):ng(err||{code:3})};
     const t=setTimeout(end,limit);
@@ -1328,6 +1329,19 @@ function gpsNow(ms){ // 端末が覚えている位置ですぐ表示 → その
     id=navigator.geolocation.watchPosition(take,e=>{err=e;if(e.code===1)end()},{enableHighAccuracy:true,maximumAge:0,timeout:limit});
   });
 }
+// 現在地を見ている間は、GPSを見続けて位置を正確に保つ(誤差50m以内のGPSの位置だけ使う)
+let follow=null,followAt=0;
+function gpsStop(){if(follow!=null){navigator.geolocation.clearWatch(follow);follow=null}}
+function gpsFollow(){
+  if(follow!=null||!navigator.geolocation||!window.isSecureContext||document.hidden)return;
+  follow=navigator.geolocation.watchPosition(p=>{
+    if(!cur||cur.name!=="現在地"){gpsStop();return}
+    const c=p.coords;if(c.accuracy>50)return; // おおまかな位置は使わない
+    const y=(c.latitude-cur.lat)*111000,x=(c.longitude-cur.lon)*111000*Math.cos(c.latitude*Math.PI/180);
+    if(Math.hypot(x,y)>Math.max(15,c.accuracy)&&Date.now()-followAt>15000){followAt=Date.now();load(c.latitude,c.longitude,"現在地")}
+  },()=>{},{enableHighAccuracy:true,maximumAge:0});
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)gpsStop();else if(cur&&cur.name==="現在地")gpsFollow()});
 function gpsWhy(e){ // 位置情報が取れなかった理由
   if(!window.isSecureContext)return "このURL(http)では位置情報を使えません。https:// で始まるURLで公開・表示してください。";
   if(e&&e.code===1)return window.top!==window
