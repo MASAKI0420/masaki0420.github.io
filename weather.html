@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>お天気</title>
+<script>/* 位置情報は https でしか使えないので、http で開かれたら https に切り替える(ローカルはそのまま) */
+if(location.protocol==="http:"&&!/^(localhost|127\.|\[::1\]|192\.168\.|10\.)/.test(location.hostname))location.replace("https:"+location.href.slice(5));</script>
 <!-- 速く読み込むため、使うサーバーへ先に接続しておく -->
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
@@ -1309,17 +1311,33 @@ $("f").addEventListener("submit",e=>{e.preventDefault();const q=$("q").value.tri
 // 今いる場所をGPSで取得(前に取った位置は使わず、毎回取り直す)。精度の高い位置を優先し、取れなければ端末の位置で代用
 function gpsNow(ms){
   return new Promise((ok,ng)=>{
-    if(!navigator.geolocation){ng();return}
+    if(!navigator.geolocation||!window.isSecureContext){ng({code:0});return}
     navigator.geolocation.getCurrentPosition(p=>ok(p),()=>{
       navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:false,maximumAge:0,timeout:ms||15000});
     },{enableHighAccuracy:true,maximumAge:0,timeout:ms||15000});
   });
 }
+function gpsWhy(e){ // 位置情報が取れなかった理由
+  if(!window.isSecureContext)return "このURL(http)では位置情報を使えません。https:// で始まるURLで公開・表示してください。";
+  if(e&&e.code===1)return window.top!==window
+    ?"埋め込み表示のため位置情報が使えません。ページを直接(新しいタブで)開いてください。"
+    :"位置情報が許可されていません。ブラウザのサイト設定で、このサイトの位置情報を「許可」にしてください。";
+  if(e&&e.code===3)return "位置情報の取得に時間がかかりすぎました。";
+  return "現在地を取得できませんでした。端末の位置情報(GPS)をオンにしてください。";
+}
+async function ipHere(){ // GPSが使えないときの代わり(通信回線からおおよその位置)
+  const r=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=ja");
+  if(!r.ok)throw 0;const d=await r.json();
+  if(typeof d.latitude!=="number"||(!d.latitude&&!d.longitude))throw 0;
+  return[d.latitude,d.longitude];
+}
 $("loc").addEventListener("click",()=>{
-  if(!navigator.geolocation){msg("この環境では現在地を使えません。都市名で検索してください。");return}
   msg("現在地を取得中…");
-  gpsNow().then(p=>load(p.coords.latitude,p.coords.longitude,"現在地"),
-    ()=>msg("現在地を取得できませんでした。位置情報(GPS)をオンにして、もう一度お試しください。"));
+  gpsNow().then(p=>load(p.coords.latitude,p.coords.longitude,"現在地"),async e=>{
+    const why=gpsWhy(e);
+    try{const p=await ipHere();await load(p[0],p[1],"現在地");msg(why+"(いまは、おおよその現在地を表示しています)")}
+    catch(_){msg(why)}
+  });
 });
 // スマホ: 画面を横にスライドすると、現在地 → 保存した地点の順に切り替える(指に合わせて動く。端では止まる)
 (function(){
