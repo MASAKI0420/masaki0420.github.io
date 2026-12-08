@@ -101,7 +101,7 @@ button:hover{background:rgba(255,255,255,.26)}
 .leaflet-container .leaflet-bar a,.leaflet-container .leaflet-bar a.leaflet-disabled{background-color:rgba(10,20,40,.72)}
 .leaflet-control-layers-toggle{background-color:#fff;border-radius:5px}
 /* 地点の保存(画面上部のバー) */
-.top{position:sticky;top:0;z-index:1100;margin:calc(-20px - env(safe-area-inset-top,0px)) -16px 16px;padding-top:env(safe-area-inset-top,0px);background:#1b2a41}
+.top{position:sticky;top:0;z-index:1400;margin:calc(-20px - env(safe-area-inset-top,0px)) -16px 16px;padding-top:env(safe-area-inset-top,0px);background:#1b2a41}
 .tabs{display:flex;align-items:stretch;max-width:560px;margin:0 auto;height:62px}
 .favs{flex:1;display:flex;min-width:0;overflow-x:auto}
 .tabs button{border:0;border-radius:0;background:none}
@@ -129,6 +129,13 @@ input{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 .share button{flex:1;padding:10px 8px;font-size:.92rem}
 .share #line{background:#06c755;border-color:#06c755;font-weight:700}
 html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらないようにする */
+#globe{touch-action:none;cursor:grab;user-select:none}
+@media (pointer:coarse){#globe{touch-action:auto}}
+#globe:active{cursor:grabbing}
+#globe canvas{display:block}
+#globe .gpin{position:absolute}
+/* 軽量化: すりガラス(ぼかし)は再描画が重いので使わない */
+.panel{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.2)}
 </style>
 </head>
 <body>
@@ -160,12 +167,12 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
       <div id="map" role="img" aria-label="雨雲レーダーの地図"></div>
       <div class="tb" id="tb"></div>
       <div id="globe" hidden></div>
-      <div class="gattr" id="gattr" hidden>地理院タイル, 気象データ © 気象庁</div>
+      <div class="gattr" id="gattr" hidden>衛星画像 © Esri / 雨雲 © RainViewer</div>
       <div class="hint" id="hint" aria-hidden="true">長押しか二本指で地図を操作できます</div>
       <div class="lg" id="lg"><div class="r"><i style="background:#f2f2ff"></i>0~1</div><div class="r"><i style="background:#a0d2ff"></i>1~5</div><div class="r"><i style="background:#218cff"></i>5~10</div><div class="r"><i style="background:#0041ff"></i>10~20</div><div class="r"><i style="background:#faf500"></i>20~30</div><div class="r"><i style="background:#ff9900"></i>30~50</div><div class="r"><i style="background:#ff2800"></i>50~80</div><div class="r"><i style="background:#b40068"></i>80~</div><div class="r" style="margin-top:2px">(mm/h)</div>
       </div>
     </div>
-    <div class="zr"><span>縮小</span><input type="range" id="zs" min="0" max="16" step="0.01" value="12.6" aria-label="地図の拡大率"><span>拡大</span><b id="zv"></b></div>
+    <div class="zr"><span>縮小</span><input type="range" id="zs" min="0" max="18" step="0.01" value="12.6" aria-label="地図の拡大率"><span>拡大</span><b id="zv"></b></div>
     <div class="rc" id="rc" hidden>
       <button type="button" id="play" aria-label="再生・停止">停止</button>
       <input type="range" id="rs" min="0" max="0" value="0" aria-label="時刻">
@@ -178,9 +185,13 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
   <p class="note" style="text-align:center;margin-bottom:8px">駅の検索: HeartRails Express</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<!-- 拡大してもぼやけない地図(線と文字を端末で描く) -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let map,pin,frames=[],layers=[],ri=0,timer=null,gen=0,lastPos=null;
+let map,pin,frames=[],layers=[],ri=0,timer=null,gen=0,lastPos=null,inView=true,radarAt=0;
 const NOWC="https://www.jma.go.jp/bosai/jmatile/data/nowc/";
 const NOTE_W="雨雲: RainViewer(海外・過去約2時間+予測) 色が濃いほど強い雨 / 地図: OpenStreetMap Japan・Esri";
 let TZ="Asia/Tokyo",wxTZ="";
@@ -207,7 +218,7 @@ function showFrame(i){
 }
 function setPlay(on){
   clearInterval(timer);timer=null;
-  if(on)timer=setInterval(()=>showFrame(ri+1),600);
+  if(on)timer=setInterval(()=>{if(!document.hidden&&inView)showFrame(ri+1)},600); // 画面外・別タブでは止める
   $("play").textContent=on?"停止":"再生";
 }
 // 日本の範囲(韓国・台湾などを含まないように分割)
@@ -223,17 +234,17 @@ async function worldRadar(my){
   const all=[...past,...fut];
   if(!past.length)throw 0;
   frames=all.map(x=>({t:new Date(x.time*1000),fc:x.fc}));
-  layers=all.map(x=>L.tileLayer(d.host+x.path+"/256/{z}/{x}/{y}/2/1_1.png",{className:"rain",zIndex:5,opacity:0,maxNativeZoom:7,maxZoom:16,updateWhenZooming:false,keepBuffer:1}));
+  layers=all.map(x=>L.tileLayer(d.host+x.path+"/256/{z}/{x}/{y}/2/1_1.png",{className:"rain",zIndex:5,opacity:0,maxNativeZoom:7,maxZoom:25,updateWhenZooming:false,keepBuffer:1}));
   $("rs").max=frames.length-1;
   $("rc").hidden=false;
   showFrame(past.length-1);
   setPlay(!matchMedia("(prefers-reduced-motion:reduce)").matches);
 }
-// 大きく縮小したら3Dの地球に切り替える(globe.gl。初めて必要になったときに読み込む)
+// 大きく縮小したら地球に切り替える(下の軽量な地球)
 const GZ=0.005; // 地図の倍率がこれより小さいと地球を表示
 let armed=false; // PC: 一度クリックしたらホイールで地図を操作できる
 let wasArmed=false,mapHint=()=>{};
-const glZoom=on=>{if(gl)gl.controls().enableZoom=on}; // 地球もホイールの拡大縮小は一度クリックしてから
+
 function armMap(){if(!map||matchMedia("(pointer:coarse)").matches)return;armed=true;wasArmed=true;map.scrollWheelZoom.enable();glZoom(true)}
 function disarmMap(){armed=false;if(map)map.scrollWheelZoom.disable();if(!matchMedia("(pointer:coarse)").matches)glZoom(false)}
 // 地図(と地球)以外を押したら解除して、次にホイールを使うときは「もう一度クリック」と案内する
@@ -241,84 +252,381 @@ document.addEventListener("pointerdown",e=>{if(armed&&!e.target.closest("#map,#g
 // PC: 地図を有効にするための最初のクリックでは、地域を選ばない(押す前の状態を覚えておく)
 let armedAtDown=false;
 document.addEventListener("pointerdown",()=>{armedAtDown=armed},true);
-const canPick=()=>armedAtDown||matchMedia("(pointer:coarse)").matches;
-let gl=null,glOn=false,glLoad=null;
-const loadGlobe=()=>glLoad||(glLoad=new Promise((ok,ng)=>{
-  const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js";
-  s.onload=ok;s.onerror=ng;document.head.appendChild(s);
-}).catch(e=>{glLoad=null;throw e}));
-// 地球の上の雨雲: 世界はRainViewer、日本付近は気象庁の雨雲を、小さな点にして地球に重ねる(地球表示の部品だけで描く)
-let gtok=0,gdone=0,rvInfoP=null,rvAt=0;
-const gcache=new Map(); // コマごとの点を記憶して、アニメーションを滑らかにする
-function rvInfo(){ // RainViewerの世界の雨雲(過去+予測)の一覧
+let touchFree=false; // スマホ: 長押しで操作できる状態(地図と地球で共通)
+const canPick=()=>matchMedia("(pointer:coarse)").matches?touchFree:armedAtDown;
+// ===== 軽量な地球(three.js不使用・2Dキャンバスだけで描く) =====
+// 操作したときだけ描画(止まっているときの負荷はゼロ)。約300pxで計算して拡大表示するので、スマホでも軽い。
+let gl=null,glOn=false,gtok=0,gRain=null,gTex=null,gTexP=null,gRaf=0,gInert=0,gPin=null;
+const gView={lat:20,lng:140},gVel={x:0,y:0},gp=new Map();
+let gCan,gCtx,gImg,gBuf,gN=0,gD=0,gOX=0,gOY=0;
+const glZoom=()=>{};
+const clampLat=v=>Math.max(-85,Math.min(85,v));
+const wrapLng=v=>((v+540)%360)-180;
+// 世界の衛星写真(Esri 縮尺2の16枚)を一度だけ読み込み、1024px四方の数値データにする
+function loadTex(){
+  return gTexP||(gTexP=new Promise(ok=>{
+    const c=document.createElement("canvas");c.width=c.height=1024;
+    const g=c.getContext("2d");let n=16;
+    const done=()=>{
+      if(--n)return;
+      try{gTex=new Uint32Array(g.getImageData(0,0,1024,1024).data.buffer)}catch(e){}
+      ok();
+    };
+    for(let x=0;x<4;x++)for(let y=0;y<4;y++){
+      const im=new Image();im.crossOrigin="anonymous";
+      im.onload=()=>{g.drawImage(im,x*256,y*256);done()};
+      im.onerror=done;
+      im.src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/2/"+y+"/"+x;
+    }
+  }));
+}
+// 世界の雨雲: RainViewerの縮尺1(4枚)だけを使う。コマごとに数値データにして記憶(最大12コマ)
+let rvInfoP=null,rvAt=0;
+const rcache=new Map();
+function rvInfo(){
   if(rvInfoP&&Date.now()-rvAt<300000)return rvInfoP;
-  rvAt=Date.now();gcache.clear();
+  rvAt=Date.now();rcache.clear();
   return rvInfoP=fetch("https://api.rainviewer.com/public/weather-maps.json").then(r=>{if(!r.ok)throw 0;return r.json()})
     .then(d=>({host:d.host,list:[...(d.radar.past||[]),...(d.radar.nowcast||[])]}))
     .catch(e=>{rvAt=0;rvInfoP=null;return null});
 }
-function tilePts(url,x,y,N,S,pts,r,skip,jma){ // タイル1枚を読み取り、雨のある場所を点にする
-  return new Promise(ok=>{
-    const img=new Image();img.crossOrigin="anonymous";
-    img.onload=()=>{
-      try{
-        const c=document.createElement("canvas");c.width=c.height=256;
-        const g=c.getContext("2d");g.drawImage(img,0,0);
-        const px=g.getImageData(0,0,256,256).data;
-        for(let j=0;j<256;j+=S)for(let i=0;i<256;i+=S){
-          const k=(j*256+i)*4;
-          if(px[k+3]<40||(jma&&px[k]>=240&&px[k+1]>=240))continue; // 透明と、気象庁のごく弱い雨(0~1mm/h)は省く
-          const wx=(x+(i+S/2)/256)/N,wy=(y+(j+S/2)/256)/N;
-          const lat=Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI,lng=wx*360-180;
-          if(skip&&skip(lat,lng))continue;
-          pts.push({lat,lng,r,color:"rgb("+px[k]+","+px[k+1]+","+px[k+2]+")"});
-        }
-      }catch(e){}
-      ok();
-    };
-    img.onerror=()=>ok();
-    img.src=url;
+function rainData(f){
+  return rvInfo().then(rv=>{
+    if(!rv||!rv.list.length)return null;
+    const t=+f.t/1000;let b=rv.list[0];
+    for(const e of rv.list)if(Math.abs(e.time-t)<Math.abs(b.time-t))b=e;
+    if(rcache.has(b.path))return rcache.get(b.path);
+    const pr=new Promise(ok=>{
+      const c=document.createElement("canvas");c.width=c.height=512;
+      const g=c.getContext("2d");let n=4;
+      const done=()=>{
+        if(--n)return;
+        try{ok(new Uint32Array(g.getImageData(0,0,512,512).data.buffer))}catch(e){ok(null)}
+      };
+      for(let x=0;x<2;x++)for(let y=0;y<2;y++){
+        const im=new Image();im.crossOrigin="anonymous";
+        im.onload=()=>{g.drawImage(im,x*256,y*256);done()};
+        im.onerror=done;
+        im.src=rv.host+b.path+"/256/1/"+x+"/"+y+"/2/1_1.png";
+      }
+    });
+    rcache.set(b.path,pr);
+    if(rcache.size>12)rcache.delete(rcache.keys().next().value);
+    return pr;
   });
 }
-function dotSets(pts){ // 同じ色・大きさの点をまとめて、一度に描けるようにする(r は点の大きさ)
-  const m=new Map(),q=v=>Math.min(255,Math.round(v/51)*51);
-  for(const p of pts){
-    const color="rgb("+p.color.match(/\d+/g).map(q).join(",")+")",k=color+p.r;
-    if(!m.has(k))m.set(k,{color,size:p.r,list:[]});
-    m.get(k).list.push(p);
+let gCur=0,gGL=null,gGLX=null,gU={},gTexU=null,gTexR=null,gTexUp=null,gRainUp=null,gPm=null;
+const gTab={};
+// --- GPU(WebGL)描画: 画素ごとの計算を全部GPUに任せるので、画質を落とさずCPUはほぼ使わない ---
+const G_VS="attribute vec2 a;varying vec2 p;void main(){p=a;gl_Position=vec4(a,0.0,1.0);}";
+const G_FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 p;
+uniform vec3 k;
+uniform float sz;
+uniform vec2 has;
+uniform sampler2D tex;
+uniform sampler2D rain;
+void main(){
+  float d=1.0-dot(p,p);
+  float al=clamp(d*sz*0.25,0.0,1.0);
+  if(al<=0.0){gl_FragColor=vec4(0.0);return;}
+  float z=sqrt(max(d,0.0));
+  float y1=p.y*k.x+z*k.y;
+  float z1=z*k.x-p.y*k.y;
+  float u=k.z+atan(p.x,z1)*0.15915494;
+  float v=clamp(0.5-log((1.0+y1)/(1.0-y1))*0.07957747,0.0,0.9999);
+  vec3 c=vec3(0.078,0.196,0.373);
+  if(has.x>0.5)c=texture2D(tex,vec2(u,v)).rgb;
+  c*=0.55+0.45*z;
+  if(has.y>0.5){
+    vec4 r=texture2D(rain,vec2(u,v));
+    float m=smoothstep(0.06,0.12,r.a);
+    c=c*(1.0-0.87*r.a*m)+0.87*r.rgb*m;
   }
-  return [...m.values()];
+  gl_FragColor=vec4(c*al,al);
+}`;
+function gShader(gl,t,src){
+  const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));
+  return s;
 }
-function globePts(f){ // 1コマ分(日本は気象庁、世界はRainViewerの近い時刻)の点
-  const key=(f.b?f.v:"")+"@"+(+f.t);
-  if(gcache.has(key))return gcache.get(key);
-  const pr=(async()=>{
-    const pts=[],jobs=[],jp=!!f.b,rv=await rvInfo();
-    if(jp)for(let x=13;x<=14;x++)for(let y=5;y<=7;y++)
-      jobs.push(tilePts(NOWC+f.b+"/none/"+f.v+"/surf/hrpns/4/"+x+"/"+y+".png",x,y,16,6,pts,1.4,null,true));
-    if(rv&&rv.list.length){
-      const t=+f.t/1000;let b=rv.list[0];
-      for(const e of rv.list)if(Math.abs(e.time-t)<Math.abs(b.time-t))b=e;
-      for(let x=0;x<4;x++)for(let y=0;y<4;y++)
-        jobs.push(tilePts(rv.host+b.path+"/256/2/"+x+"/"+y+"/2/1_1.png",x,y,4,4,pts,3,jp?inJapan:null,false));
+function gTexNew(gl,unit){
+  const t=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+  return t;
+}
+function gGLSetup(gl){
+  try{
+    const pr=gl.createProgram();
+    gl.attachShader(pr,gShader(gl,gl.VERTEX_SHADER,G_VS));
+    gl.attachShader(pr,gShader(gl,gl.FRAGMENT_SHADER,G_FS));
+    gl.linkProgram(pr);
+    if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return false;
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    const a=gl.getAttribLocation(pr,"a");
+    gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+    gU={k:gl.getUniformLocation(pr,"k"),sz:gl.getUniformLocation(pr,"sz"),has:gl.getUniformLocation(pr,"has")};
+    gl.uniform1i(gl.getUniformLocation(pr,"tex"),0);gl.uniform1i(gl.getUniformLocation(pr,"rain"),1);
+    gTexU=gTexNew(gl,0);gTexR=gTexNew(gl,1);
+    gTexUp=gRainUp=null;gGL=gl;
+    return true;
+  }catch(e){return false}
+}
+function gGLInit(c){
+  try{
+    const gl=c.getContext("webgl",{antialias:false,depth:false,stencil:false,premultipliedAlpha:true,powerPreference:"low-power"});
+    if(!gl||!gGLSetup(gl))return false;
+    gGLX=gl;
+    c.addEventListener("webglcontextlost",e=>{e.preventDefault();gGL=null});
+    c.addEventListener("webglcontextrestored",()=>{if(gGLSetup(gGLX))gSched()});
+    return true;
+  }catch(e){return false}
+}
+function gUpTex(gl,unit,tex,w,data){
+  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,w,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+}
+function gDrawGL(cp,sp,u0){
+  const gl=gGL;
+  if(gTex!==gTexUp){if(gTex)gUpTex(gl,0,gTexU,1024,new Uint8Array(gTex.buffer));gTexUp=gTex}
+  if(gRain!==gRainUp){
+    if(gRain){ // 色の縁がにじまないよう、透明度を掛けた色にして渡す
+      if(!gPm)gPm=new Uint32Array(512*512);
+      for(let i=0;i<gRain.length;i++){
+        const q=gRain[i],a=q>>>24;
+        gPm[i]=((a<<24)|((((q>>16)&255)*a/255|0)<<16)|((((q>>8)&255)*a/255|0)<<8)|((q&255)*a/255|0))>>>0;
+      }
+      gUpTex(gl,1,gTexR,512,new Uint8Array(gPm.buffer));
     }
-    await Promise.all(jobs);
-    return dotSets(pts);
-  })();
-  gcache.set(key,pr);
-  return pr;
+    gRainUp=gRain;
+  }
+  gl.viewport(0,0,gCan.width,gCan.height);
+  gl.uniform3f(gU.k,cp,sp,u0);gl.uniform1f(gU.sz,gCan.width);gl.uniform2f(gU.has,gTex?1:0,gRain?1:0);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
 }
-let gBusy=0,gWait; // 地球を操作した時刻
+function gSched(){if(!gRaf&&glOn)gRaf=requestAnimationFrame(gDraw)}
+function gMove(){gSched()}
+// --- GPUが使えないときの予備(CPU描画。300px) ---
+function gSetN(n){
+  if(gCur===n)return;
+  gCur=n;gCan.width=gCan.height=n;
+  let t=gTab[n];
+  if(!t){
+    const R=n/2,X=new Float32Array(n*n),Y=new Float32Array(n*n),Z=new Float32Array(n*n);
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const x=(i+0.5-R)/R,y=(R-j-0.5)/R,d=1-x*x-y*y,k=j*n+i;
+      X[k]=x;Y[k]=y;Z[k]=d>0?Math.sqrt(d):0;
+    }
+    const img=gCtx.createImageData(n,n);
+    t=gTab[n]={X,Y,Z,img,buf:new Uint32Array(img.data.buffer)};
+  }
+  gImg=t.img;gBuf=t.buf;
+}
+function gLayout(){
+  const el=$("globe"),w=el.clientWidth,h=el.clientHeight;
+  gD=Math.floor(Math.min(w,h)*0.94);gN=Math.max(64,Math.min(300,gD));
+  gOX=(w-gD)/2;gOY=(h-gD)/2;
+  gCur=0;gCan.style.cssText="position:absolute;left:"+gOX+"px;top:"+gOY+"px;width:"+gD+"px;height:"+gD+"px";
+  if(gGLX)gCan.width=gCan.height=Math.min(1024,Math.round(gD*Math.min(window.devicePixelRatio||1,2))); // 画面の細かさに合わせる
+  const R=gD/2; // 地球のまわりの青い光(静的な背景なので描画のたびに計算しない)
+  el.style.background="radial-gradient(circle at 50% 50%,rgba(120,170,255,.55) "+(R-1)+"px,rgba(120,170,255,0) "+(R*1.1)+"px),#000";
+}
+function gDraw(){
+  gRaf=0;
+  if(!glOn||!(gGL||gCtx))return;
+  const la=gView.lat*Math.PI/180,cp=Math.cos(la),sp=Math.sin(la),u0=gView.lng/360+0.5;
+  if(gGL)gDrawGL(cp,sp,u0);
+  else{
+    const N=gN;
+    gSetN(N);
+    const T=gTab[N],TX=T.X,TY=T.Y,TZ=T.Z,d32=gBuf,tex=gTex,rain=gRain,M=N*N;
+    for(let o=0;o<M;o++){
+      const z=TZ[o];
+      if(z===0){d32[o]=0;continue}
+      const x=TX[o],y=TY[o],y1=y*cp+z*sp,z1=z*cp-y*sp;
+      let u=u0+Math.atan2(x,z1)*0.15915494309;
+      u-=Math.floor(u);
+      let v=0.5-Math.log((1+y1)/(1-y1))*0.07957747155;
+      v=v<0?0:v>=1?0.9999:v;
+      let r=20,g=50,b=95;
+      if(tex){const p=tex[((v*1024)|0)*1024+((u*1024)|0)];r=p&255;g=(p>>8)&255;b=(p>>16)&255}
+      const sh=0.55+0.45*z;
+      r*=sh;g*=sh;b*=sh;
+      if(rain){
+        const q=rain[((v*512)|0)*512+((u*512)|0)],a=q>>>24;
+        if(a>24){const k=a*0.0034;r+=((q&255)-r)*k;g+=(((q>>8)&255)-g)*k;b+=(((q>>16)&255)-b)*k}
+      }
+      d32[o]=0xff000000|((b|0)<<16)|((g|0)<<8)|(r|0);
+    }
+    gCtx.putImageData(gImg,0,0);
+  }
+  // 現在地の印(DOM1個だけ動かす)
+  if(gPin&&lastPos){
+    const lt=lastPos[0]*Math.PI/180,dl=(lastPos[1]-gView.lng)*Math.PI/180;
+    const x=Math.cos(lt)*Math.sin(dl),z0=Math.cos(lt)*Math.cos(dl),y0=Math.sin(lt);
+    const y=y0*cp-z0*sp,z=y0*sp+z0*cp;
+    if(z>0.05){gPin.style.display="";gPin.style.left=(gOX+gD/2+x*gD/2)+"px";gPin.style.top=(gOY+gD/2-y*gD/2)+"px"}
+    else gPin.style.display="none";
+  }
+}
+function gSpin(){
+  gInert=0;
+  if(!glOn)return;
+  gView.lng=wrapLng(gView.lng-gVel.x);gView.lat=clampLat(gView.lat+gVel.y);
+  gVel.x*=0.92;gVel.y*=0.92;
+  gDraw();
+  if(Math.hypot(gVel.x,gVel.y)>0.03)gInert=requestAnimationFrame(gSpin);
+}
+function gPoint(e){ // 画面上の点 → 緯度経度(地球の外ならnull)
+  const r=gCan.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2;
+  if(x*x+y*y>1)return null;
+  const z=Math.sqrt(1-x*x-y*y),la=gView.lat*Math.PI/180,cp=Math.cos(la),sp=Math.sin(la);
+  return{lat:Math.asin(Math.max(-1,Math.min(1,y*cp+z*sp)))*180/Math.PI,lng:wrapLng(gView.lng+Math.atan2(x,z*cp-y*sp)*180/Math.PI)};
+}
+function gZoomIn(){hideGlobe({lat:gView.lat,lng:gView.lng},0.07)} // 地球を拡大 → 平面の地図へ
+function gInit(){
+  const el=$("globe");
+  gCan=document.createElement("canvas");
+  if(!gGLInit(gCan)){gCan=document.createElement("canvas");gCtx=gCan.getContext("2d");gGLX=null} // GPUが使えなければCPU描画
+  el.appendChild(gCan);
+  gPin=document.createElement("div");gPin.className="gpin";gPin.style.display="none";
+  gPin.innerHTML="<i>📍</i><span></span>";el.appendChild(gPin);
+  gl={pointOfView:()=>({lat:gView.lat,lng:gView.lng})};
+  let sx=0,sy=0,lx=0,ly=0,lt=0,moved=false,d0=0;
+  const dist=()=>{const a=[...gp.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)};
+  el.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="touch")return;
+    armMap();
+    if(gp.size===0){sx=lx=e.clientX;sy=ly=e.clientY;moved=false;gVel.x=gVel.y=0;cancelAnimationFrame(gInert);gInert=0}
+    gp.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(gp.size===2){d0=dist();moved=true}
+    try{el.setPointerCapture(e.pointerId)}catch(_){}
+  });
+  el.addEventListener("pointermove",e=>{
+    if(e.pointerType==="touch")return;
+    const q=gp.get(e.pointerId);if(!q)return;
+    q.x=e.clientX;q.y=e.clientY;
+    if(gp.size===2){if(d0&&dist()>d0*1.3){gp.clear();gZoomIn()}return} // 2本指で広げると拡大
+    if(!moved&&Math.hypot(e.clientX-sx,e.clientY-sy)<6)return;
+    moved=true;
+    const k=180/gD,dx=(e.clientX-lx)*k,dy=(e.clientY-ly)*k;
+    lx=e.clientX;ly=e.clientY;lt=e.timeStamp;
+    gVel.x=dx;gVel.y=dy;
+    gView.lng=wrapLng(gView.lng-dx);gView.lat=clampLat(gView.lat+dy);
+    gMove();
+  });
+  const up=e=>{
+    if(e.pointerType==="touch")return;
+    if(!gp.has(e.pointerId))return;
+    gp.delete(e.pointerId);
+    if(gp.size)return;
+    if(!moved){ // タップ: その場所の天気を表示
+      if(e.type==="pointerup"&&canPick()){const c=gPoint(e);if(c)pickAt(c.lat,c.lng)}
+      return;
+    }
+    if(e.timeStamp-lt<80&&Math.hypot(gVel.x,gVel.y)>0.3)gInert=requestAnimationFrame(gSpin); // 少しだけ慣性
+  };
+  el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
+  el.addEventListener("wheel",e=>{
+    const coarse=matchMedia("(pointer:coarse)").matches;
+    if(!armed&&!coarse){mapHint(wasArmed?"もう一度クリックして地図を動かします":"地球をクリックすると拡大・縮小できます");return}
+    if(e.deltaY<0){e.preventDefault();gZoomIn()}
+    else if(armed)e.preventDefault();
+  },{passive:false});
+  // スマホ: 地図と同じ操作(1本指=ページのスクロール / 1秒長押しか2本指=地球を操作)
+  let tt,fresh=false,tmoved=false,tskip=false,tx=0,ty=0,td0=0,tlt=0;
+  const rot=(dx,dy)=>{
+    const k=180/gD;dx*=k;dy*=k;gVel.x=dx;gVel.y=dy;tlt=performance.now();
+    gView.lng=wrapLng(gView.lng-dx);gView.lat=clampLat(gView.lat+dy);gMove();
+  };
+  const mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
+  el.addEventListener("touchstart",e=>{
+    clearTimeout(tt);fresh=tmoved=false;
+    cancelAnimationFrame(gInert);gInert=0;gVel.x=gVel.y=0;
+    if(e.touches.length>=2){
+      if(e.cancelable)e.preventDefault();
+      tskip=true;tmoved=true;
+      td0=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      [tx,ty]=mid(e.touches);return;
+    }
+    tskip=false;tx=e.touches[0].clientX;ty=e.touches[0].clientY;
+    if(!touchFree)tt=setTimeout(()=>{touchFree=fresh=true;if(navigator.vibrate)navigator.vibrate(30);mapHint("指を動かすと地球を回せます")},1000);
+  },{passive:false});
+  el.addEventListener("touchmove",e=>{
+    if(e.touches.length>=2){
+      clearTimeout(tt);tskip=true;if(e.cancelable)e.preventDefault();
+      const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      if(td0&&d>td0*1.3){td0=0;gZoomIn();return} // 2本指で広げると拡大
+      const [mx,my]=mid(e.touches);rot(mx-tx,my-ty);tx=mx;ty=my;return;
+    }
+    const t=e.touches[0],dx=t.clientX-tx,dy=t.clientY-ty;
+    if(touchFree){
+      if(e.cancelable)e.preventDefault();
+      if(tskip||(!tmoved&&Math.hypot(dx,dy)<=(fresh?0:10)))return;
+      tmoved=true;$("hint")&&$("hint").classList.remove("on");
+      tx=t.clientX;ty=t.clientY;rot(dx,dy);
+    }else if(Math.hypot(dx,dy)>10){clearTimeout(tt);if(!tskip)mapHint("長押しか二本指で地球を操作できます")}
+  },{passive:false});
+  el.addEventListener("touchend",e=>{
+    clearTimeout(tt);
+    if(e.touches.length)return;
+    if(fresh||tmoved){
+      if(e.cancelable)e.preventDefault();
+      if(tmoved&&performance.now()-tlt<80&&Math.hypot(gVel.x,gVel.y)>0.3)gInert=requestAnimationFrame(gSpin);
+      return;
+    }
+    if(!tskip&&e.changedTouches.length&&(matchMedia("(pointer:coarse)").matches?touchFree:canPick())){const c=gPoint(e.changedTouches[0]);if(c)pickAt(c.lat,c.lng)} // スマホは操作できる状態のタップだけ天気を表示
+  },{passive:false});
+  el.addEventListener("touchcancel",()=>clearTimeout(tt));
+  el.addEventListener("contextmenu",e=>e.preventDefault());
+  // ページをスクロールするか、地球の外に触れたら解除
+  const lock=()=>{clearTimeout(tt);touchFree=false};
+  document.addEventListener("touchstart",e=>{if(!e.target.closest(".mapwrap,.zr,.rc"))lock()},{capture:true,passive:true});
+  window.addEventListener("scroll",()=>{if(touchFree)lock()},{passive:true});
+}
+function globePin(){
+  if(!gl||!lastPos)return;
+  gPin.lastChild.textContent=$("place").textContent;
+  gSched();
+}
 async function globeRadar(){
   if(!gl||!glOn)return;
-  clearTimeout(gWait);
-  const rest=500-(Date.now()-gBusy);
-  if(rest>0){gWait=setTimeout(globeRadar,rest);return} // 回している間は雨雲を差し替えない
-  const f=frames[ri]||{t:new Date()},my=++gtok,pts=await globePts(f);
-  if(!gl||!glOn||my<gdone)return; // 古い読み込みの結果で新しい表示を上書きしない
-  gdone=my;
-  try{gl.particlesData(pts)}catch(e){} // 雨雲が描けなくても地球は表示する
-  wakeGlobe(Date.now()-gBusy<3000?3000:500);
+  const f=frames[ri]||{t:new Date()},my=++gtok;
+  const d=await rainData(f);
+  if(!glOn||my!==gtok)return; // 古い読み込みの結果で新しい表示を上書きしない
+  gRain=d;gSched();
+}
+async function showGlobe(){
+  if(glOn)return;
+  const el=$("globe");
+  glOn=true;el.hidden=false;$("gattr").hidden=false;
+  if(!gl)gInit();
+  gLayout();
+  const c=map.getCenter();
+  gView.lat=clampLat(c.lat);gView.lng=wrapLng(c.lng);
+  globePin();gSched();
+  await loadTex(); // 写真は一度読み込めば以後は使い回し
+  if(!glOn)return;
+  gSched();globeRadar();
+  (async()=>{for(const f of frames.slice()){ // 雨雲のコマを順番に、ゆっくり先読み
+    if(!glOn)return;
+    await rainData(f);
+    await new Promise(ok=>setTimeout(ok,250));
+  }})();
 }
 // 地図・地球をクリック(タッチ)した場所の天気を表示する
 let stay=false;
@@ -340,73 +648,27 @@ async function pickAt(lat,lng){
   stay=true; // 地図・地球の表示はそのまま、天気だけ切り替える
   load(lat,lng,nm);
 }
-function globePin(){
-  if(!gl||!lastPos)return;
-  gl.htmlElementsData([{lat:lastPos[0],lng:lastPos[1],name:$("place").textContent}]);
-}
-async function showGlobe(){
-  if(glOn)return;
-  try{await loadGlobe()}catch(e){return} // 読み込めないときは平面の世界地図のまま
-  if(glOn||map.getZoom()>=GZ)return;
-  const el=$("globe");el.hidden=false;$("gattr").hidden=false;glOn=true;
-  if(!gl){
-    gl=Globe({rendererConfig:{antialias:false,powerPreference:"high-performance"}})(el).width(el.clientWidth).height(el.clientHeight)
-      .backgroundColor("#000").backgroundImageUrl("https://unpkg.com/three-globe/example/img/night-sky.png")
-      .globeTileEngineUrl((x,y,l)=>"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+l+"/"+y+"/"+x)
-      .globeTileEngineMaxLevel(4).atmosphereColor("#8fc0ff").atmosphereAltitude(.2)
-      .htmlLat("lat").htmlLng("lng").htmlAltitude(.005)
-      .htmlElement(d=>{const e=document.createElement("div");e.className="gpin";e.innerHTML="<i>📍</i>";const n=document.createElement("span");n.textContent=d.name;e.appendChild(n);return e})
-      .onZoom(p=>{if(glOn&&p.altitude<1.38)hideGlobe(p)})
-      .onGlobeClick(c=>{if(canPick())pickAt(c.lat,c.lng)});
-    gl.renderer().setPixelRatio(1); // 高解像度の画面でも等倍で描画
-    try{ // 雨雲の点
-      gl.particlesList("list").particleLat("lat").particleLng("lng").particleAltitude(.004).particlesColor("color").particlesSize("size")
-        .pointerEventsFilter(o=>o.type!=="Points"&&o.__globeObjType!=="particles"); // 点を押しても、下の地球を押したことにする
-    }catch(e){}
-    ["pointerdown","pointermove","wheel","touchstart","touchmove"].forEach(n=>el.addEventListener(n,e=>{if(n!=="pointermove"||e.buttons)gBusy=Date.now();wakeGlobe()},{passive:true}));
-    el.addEventListener("pointerdown",armMap,{passive:true});
-    el.addEventListener("wheel",()=>{if(!armed&&!matchMedia("(pointer:coarse)").matches)mapHint(wasArmed?"もう一度クリックして地図を動かします":"地球をクリックすると拡大・縮小できます")},{passive:true});
-    gl.controls().enablePan=false;
-    glZoom(armed||matchMedia("(pointer:coarse)").matches);
-  }else{gl.width(el.clientWidth).height(el.clientHeight)}
-  (async()=>{for(const f of frames.slice()){ // 全コマを先に読み込む(操作中は待つ)
-    while(glOn&&Date.now()-gBusy<1000)await new Promise(ok=>setTimeout(ok,300));
-    if(!glOn)return;
-    await globePts(f);
-    await new Promise(ok=>setTimeout(ok,150));
-  }})();
-  wakeGlobe();
-  const c=map.getCenter();
-  gl.pointOfView({lat:c.lat,lng:c.lng,altitude:1.4},0);
-  gl.controls().maxDistance=(gl.getGlobeRadius?gl.getGlobeRadius():100)*2.4+0.5; // 表示時の大きさより縮小しない
-  globePin();
-  globeRadar();
-}
-let glIdle;
-function wakeGlobe(ms=3000){ // 操作していないときは描画を止めて、端末の負担と電池を節約する
-  if(!gl)return;
-  gl.resumeAnimation();clearTimeout(glIdle);
-  glIdle=setTimeout(()=>{if(gl&&glOn)gl.pauseAnimation()},ms);
-}
 function hideGlobe(p,z){ // p: 地球の中心を地図に引き継ぐ
   if(!glOn)return;
-  glOn=false;clearTimeout(glIdle);$("globe").hidden=true;$("gattr").hidden=true;if(gl)gl.pauseAnimation();
+  glOn=false;gtok++;cancelAnimationFrame(gRaf);cancelAnimationFrame(gInert);gRaf=gInert=0;gp.clear();
+  $("globe").hidden=true;$("gattr").hidden=true;
   if(p){map.setView([p.lat,p.lng],z||0.07,{animate:false});if(armed)map.scrollWheelZoom.enable()}
   showFrame(ri); // 地図の雨雲を今のコマに合わせる
 }
-window.addEventListener("resize",()=>{if(glOn)gl.width($("globe").clientWidth).height($("globe").clientHeight)});
+window.addEventListener("resize",()=>{if(glOn){gLayout();gSched()}});
 async function radar(lat,lon,keep){
   if(typeof L==="undefined")return;
-  lastPos=[lat,lon];
+  lastPos=[lat,lon];radarAt=Date.now();
   globePin();
   const my=++gen;
   $("rp").hidden=false;
   if(!map){
     // ズームは無段階(気象庁のタイルは偶数ズームのみのため、雨雲は専用レイヤーで補う)
     const coarse=matchMedia("(pointer:coarse)").matches; // スマホ・タブレット
-    map=L.map("map",{minZoom:0,maxZoom:16,worldCopyJump:true,zoomSnap:0,zoomDelta:0.25,wheelPxPerZoomLevel:120,
+    map=L.map("map",{minZoom:0,maxZoom:18,worldCopyJump:true,zoomSnap:0,zoomDelta:0.25,wheelPxPerZoomLevel:120,
       dragging:!coarse,scrollWheelZoom:false,      // PC: マウスの左ボタンを押しながらドラッグで移動
-      touchZoom:true,tap:false});
+      touchZoom:true,tap:false,
+      maxBounds:[[-85.0511,-1e6],[85.0511,1e6]],maxBoundsViscosity:1}); // 地図の上下の端(北極・南極側の何もない部分)は表示しない
     { // 拡大率スライダー(無段階の微調整)
       const zs=$("zs"),zv=$("zv");
       const sync=()=>{const z=map.getZoom();if(z==null)return;zs.value=z;zv.textContent=z.toFixed(2)};
@@ -426,19 +688,19 @@ async function radar(lat,lon,keep){
       const c=map.getContainer();
       c.addEventListener("touchstart",e=>{if(e.touches.length>=2){$("hint").classList.remove("on");if(e.cancelable)e.preventDefault()}},{passive:false});
       // 1秒長押しすると、スクロールするか地図の外に触れるまで1本指で地図を移動できる
-      let lt,free=false,fresh=false,moved=false,skip=false,x=0,y=0;
+      let lt,fresh=false,moved=false,skip=false,x=0,y=0;
       c.addEventListener("touchstart",e=>{
         clearTimeout(lt);
         fresh=moved=false;
         skip=e.touches.length!==1||!!e.target.closest(".leaflet-control"); // 二本指・地図上のボタンは対象外
         if(skip)return;
         x=e.touches[0].clientX;y=e.touches[0].clientY;
-        if(!free)lt=setTimeout(()=>{free=fresh=true;if(navigator.vibrate)navigator.vibrate(30);hint("指を動かすと地図を移動できます")},1000);
+        if(!touchFree)lt=setTimeout(()=>{touchFree=fresh=true;if(navigator.vibrate)navigator.vibrate(30);hint("指を動かすと地図を移動できます")},1000);
       },{passive:true});
       c.addEventListener("touchmove",e=>{
         if(e.touches.length>=2){clearTimeout(lt);skip=true;if(e.cancelable)e.preventDefault();return}
         const t=e.touches[0],dx=t.clientX-x,dy=t.clientY-y;
-        if(free){
+        if(touchFree){
           if(e.cancelable)e.preventDefault();
           if(skip||(!moved&&Math.hypot(dx,dy)<=(fresh?0:10)))return; // 小さな指のぶれはタップとして扱う
           moved=true;
@@ -453,15 +715,15 @@ async function radar(lat,lon,keep){
       c.addEventListener("touchend",e=>{clearTimeout(lt);if((fresh||moved)&&e.cancelable)e.preventDefault()},{passive:false}); // 長押し・移動のあとは地点を選ばない
       c.addEventListener("touchcancel",()=>clearTimeout(lt));
       // ページをスクロールするか、地図の外に触れたら解除(拡大率・再生の操作では解除しない)
-      const lock=()=>{clearTimeout(lt);free=false;$("hint").classList.remove("on")};
+      const lock=()=>{clearTimeout(lt);touchFree=false;$("hint").classList.remove("on")};
       document.addEventListener("touchstart",e=>{if(!e.target.closest(".mapwrap,.zr,.rc"))lock()},{capture:true,passive:true});
-      window.addEventListener("scroll",()=>{if(free)lock()},{passive:true});
+      window.addEventListener("scroll",()=>{if(touchFree)lock()},{passive:true});
       c.addEventListener("contextmenu",e=>e.preventDefault());
     }
     // 海外の地図: 日本語表記のタイル(OpenStreetMap Japan)。航空写真は文字なし(Esri)。
     // 日本語タイルが読み込めないときは Esri の地図に切り替える
-    const jp=p=>L.tileLayer("https://tile.openstreetmap.jp/styles/"+p+"/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,zIndex:0});
-    const es=(p,nz)=>L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/"+p+"/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:nz,zIndex:0});
+    const jp=p=>L.tileLayer("https://tile.openstreetmap.jp/styles/"+p+"/{z}/{x}/{y}.png",{maxZoom:25,maxNativeZoom:17,zIndex:0,keepBuffer:1});
+    const es=(p,nz)=>L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/"+p+"/MapServer/tile/{z}/{y}/{x}",{maxZoom:25,maxNativeZoom:nz,zIndex:0,keepBuffer:1});
     const W={std:jp("osm-bright-ja"),pale:jp("maptiler-toner-ja"),photo:es("World_Imagery",19)};
     const FB={std:()=>es("World_Street_Map",18),pale:()=>es("Canvas/World_Light_Gray_Base",16)};
     Object.keys(FB).forEach(k=>{
@@ -473,18 +735,37 @@ async function radar(lat,lon,keep){
     });
     map.attributionControl.setPrefix(false); // 英語の「Leaflet」表記を消す
     map.attributionControl.addAttribution("地理院タイル, 気象データ © 気象庁"); // この出典は常に表示
-    const gt=(p,ext,nz)=>L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/"+p+"/{z}/{x}/{y}."+ext,{minZoom:0,minNativeZoom:2,maxNativeZoom:nz,maxZoom:19,zIndex:1});
-    const G={std:gt("std","png",18),pale:gt("pale","png",18),photo:gt("seamlessphoto","jpg",17)};
+    const gt=(p,ext,nz)=>L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/"+p+"/{z}/{x}/{y}."+ext,{minZoom:0,minNativeZoom:2,maxNativeZoom:nz,maxZoom:25,zIndex:1,keepBuffer:1});
+    const G={std:gt("std","png",18),pale:gt("pale","png",18),photo:gt("seamlessphoto","jpg",18)};
     let sel="std";
-    const MF=MAPFAN_TILE?L.tileLayer(MAPFAN_TILE,{minZoom:0,maxZoom:19,maxNativeZoom:18,zIndex:1,attribution:"© MapFan / Increment P Corporation"}):null;
+    const MF=MAPFAN_TILE?L.tileLayer(MAPFAN_TILE,{minZoom:0,maxZoom:25,maxNativeZoom:18,zIndex:1,attribution:"© MapFan / Increment P Corporation"}):null;
     if(MF)MF.addTo(map);else G.std.addTo(map); // 標準地図: 鉄道路線・駅名・道路が見やすい
+    // 標準地図は、くっきり表示できる地図を使う。読み込めない端末では今までの画像の地図のまま
+    let V=null;
+    try{if(!MF&&window.maplibregl&&L.maplibreGL)V=L.maplibreGL({style:"https://tile.openstreetmap.jp/styles/osm-bright-ja/style.json",maxZoom:24,attribution:"© OpenStreetMap contributors"})}catch(e){}
+    function vector(){ // くっきり地図の表示・非表示。表示できたら true
+      if(!V)return false;
+      const on=sel==="std"&&map.getZoom()>=2; // 世界全体を表示する大きさでは画像の地図(位置がずれないように)
+      try{
+        if(on&&!map.hasLayer(V)){
+          V.addTo(map);
+          const m=V.getMaplibreMap();
+          let ok=false;
+          m.once("styledata",()=>{ok=true}); // 地図の設定が読めたか
+          m.on("error",()=>{if(!ok&&V){map.removeLayer(V);V=null;world()}});
+        }
+        if(!on&&map.hasLayer(V))map.removeLayer(V);
+      }catch(e){try{map.removeLayer(V)}catch(_){}V=null;return false}
+      return on;
+    }
     // 地図の中心が日本なら地理院タイル、海外ならEsriを、選んだ種類(標準・淡色・航空写真)で表示する
     function world(){
       if(MF){Object.values(G).concat(Object.values(W)).forEach(l=>{if(map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(MF))MF.addTo(map);return}
       const c=map.getCenter().wrap(),jp=inJapan(c.lat,c.lng); // 地理院地図は海外を拡大すると表示されないため
-      Object.keys(G).forEach(k=>{const o=jp?1:0;if(G[k].options.opacity!==o)G[k].setOpacity(o)});
+      const v=vector();
+      Object.keys(G).forEach(k=>{const o=jp&&!(v&&k==="std")?1:0;if(G[k].options.opacity!==o)G[k].setOpacity(o)});
       Object.keys(W).forEach(k=>{
-        const on=!jp&&k===sel;
+        const on=!jp&&k===sel&&!v;
         if(on&&!map.hasLayer(W[k]))W[k].addTo(map);
         if(!on&&map.hasLayer(W[k]))map.removeLayer(W[k]);
       });
@@ -499,7 +780,10 @@ async function radar(lat,lon,keep){
     map.on("click",e=>{if(!canPick())return;const c=e.latlng.wrap();pickAt(c.lat,c.lng)});
     if(!MF)L.control.layers({"標準地図(路線・駅)":G.std,"淡色地図":G.pale,"航空写真":G.photo},null,{position:"topright"}).addTo(map);
   }
-  if(!keep){hideGlobe();map.setView([lat,lon],12.6);} // 極地は広く表示
+  if(!keep){hideGlobe(); // 住所は、番地の場所が分かるように大きく表示する
+    const nm=$("place").textContent;
+    const z=/丁目|\d番|\d号|\d-\d/.test(nm)&&!/^緯度経度/.test(nm)?17:/[市区郡].+[^市区郡駅]$/.test(nm)&&!/\s/.test(nm)?15:12.6;
+    map.setView([lat,lon],z);} // 極地は広く表示
   if(pin)pin.remove();
   pin=L.layerGroup([L.circleMarker([lat,lon],{radius:16,stroke:false,fillColor:"#2a6df4",fillOpacity:.22,interactive:false}),L.circleMarker([lat,lon],{radius:7,color:"#fff",weight:3,fillColor:"#2a6df4",fillOpacity:1,interactive:false})]).addTo(map);
   setTimeout(()=>map.invalidateSize(),100);
@@ -523,7 +807,7 @@ async function radar(lat,lon,keep){
     const fut=b.filter(ok).map(x=>({b:x.basetime,v:x.validtime,fc:true})).filter(x=>x.v>last).sort(cmp).slice(0,6);
     frames=[...past,...fut];
     frames.forEach(f=>f.t=toDate(f.v));
-    layers=frames.map(f=>new RainLayer({base:NOWC+f.b+"/none/"+f.v+"/surf/hrpns",className:"rain",zIndex:5,opacity:0,minNativeZoom:4,maxNativeZoom:10,maxZoom:16,updateWhenZooming:false,keepBuffer:1}));
+    layers=frames.map(f=>new RainLayer({base:NOWC+f.b+"/none/"+f.v+"/surf/hrpns",className:"rain",zIndex:5,opacity:0,minNativeZoom:4,maxNativeZoom:10,maxZoom:25,updateWhenZooming:false,keepBuffer:1}));
     $("rs").max=frames.length-1;
     $("rc").hidden=false;
     showFrame(past.length-1);
@@ -532,7 +816,11 @@ async function radar(lat,lon,keep){
 }
 $("play").addEventListener("click",()=>setPlay(!timer));
 $("rs").addEventListener("input",e=>{setPlay(false);showFrame(+e.target.value)});
-setInterval(()=>{if(lastPos&&!document.hidden)radar(lastPos[0],lastPos[1],true)},300000);
+setInterval(()=>{if(lastPos&&!document.hidden&&inView)radar(lastPos[0],lastPos[1],true)},300000);
+if("IntersectionObserver" in window)new IntersectionObserver(es=>{ // 雨雲の枠が見えていないときは動かさない
+  inView=es[es.length-1].isIntersecting;
+  if(inView&&lastPos&&Date.now()-radarAt>300000)radar(lastPos[0],lastPos[1],true);
+}).observe($("rp"));
 const WMO={0:["快晴","☀️","🌙"],1:["晴れ","🌤️","🌙"],2:["一部曇り","⛅","☁️"],3:["曇り","☁️","☁️"],
 45:["霧","🌫️","🌫️"],48:["霧氷","🌫️","🌫️"],51:["弱い霧雨","🌦️","🌧️"],53:["霧雨","🌦️","🌧️"],55:["強い霧雨","🌧️","🌧️"],
 56:["着氷性の霧雨","🌧️","🌧️"],57:["着氷性の霧雨","🌧️","🌧️"],61:["小雨","🌦️","🌧️"],63:["雨","🌧️","🌧️"],65:["大雨","🌧️","🌧️"],
@@ -762,10 +1050,32 @@ function render(d,name,kv){
   wxTZ=d.timezone||"";
   radar(d.latitude,d.longitude,kv);
 }
+// 住所の候補は、入力した番地にいちばん近いものを先頭にする
+function addrKeys(s){ // 書き方の違い(漢数字の丁目・番地・号・ハイフン)をそろえて、文字と数字に分ける
+  const K="一二三四五六七八九";
+  return s.normalize("NFKC").replace(/\s+/g,"")
+    .replace(/([一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])(?=丁目)/g,m=>{
+      const i=m.indexOf("十");
+      return i<0?K.indexOf(m)+1:(i?K.indexOf(m[0])+1:1)*10+(K.indexOf(m[i+1]||" ")+1);
+    })
+    .replace(/(\d)(?:丁目|番地の?|番|号|の(?=\d)|[‐‑‒–—―−ー](?=\d))/g,"$1-")
+    .replace(/-+$/,"").match(/\d+|\D/g)||[];
+}
+function addrSort(q,list){
+  const pref=/^(東京都|北海道|京都府|大阪府|.{2,3}県)/;
+  const a=addrKeys(q.replace(pref,""));
+  const score=p=>{
+    const b=addrKeys(p.name.replace(pref,""));
+    let n=0;while(n<a.length&&a[n]===b[n])n++;
+    const samePref=!pref.test(q)||p.name.startsWith(q.match(pref)[0]);
+    return(samePref?10000:0)+n*100-Math.min(99,b.length-n);
+  };
+  return list.map(p=>[score(p),p]).sort((x,y)=>y[0]-x[0]).map(x=>x[1]);
+}
 const gsi=async q=>{
   const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(q));
   if(!r.ok)throw 0;
-  return (await r.json()).slice(0,10).map(f=>({name:f.properties.title,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}));
+  return addrSort(q,(await r.json()).map(f=>({name:f.properties.title,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}))).slice(0,10);
 };
 const geo=async q=>{
   const r=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=10&language=ja&name="+encodeURIComponent(q));
@@ -802,7 +1112,44 @@ const PLACES=[ // 地名検索に出てこない極地
   {re:/南極|昭和基地|south\s*pole|antarctic/i,list:[{name:"南極点",lat:-90,lon:0},{name:"昭和基地(南極)",lat:-69.0,lon:39.58}]},
   {re:/北極|north\s*pole|arctic/i,list:[{name:"北極点",lat:90,lon:0}]}
 ];
-async function lookup(q){ // 地名・住所・郵便番号・駅名から候補を集める
+// 住所は、番地や建物名まで入れて見つからないときは、少しずつ広い地域にして探し直す
+function addrTerms(q){
+  const t=q.replace(/^〒?\s*\d{3}-?\d{4}\s*(?=\D)/,"") // 住所の前の郵便番号は外す
+    .replace(/^〒\s*/,"")
+    .replace(/(\d)\s*[‐‑‒–—―−ー](?=\s*\d)/g,"$1-"); // 番地のハイフンをそろえる
+  if(!/[都道府県市区町村郡]|丁目|番地|\d-\d/.test(t)||/^\d{3}-?\d{4}$/.test(t))return[t];
+  const a=t.replace(/(\d+(?:-\d+)+(?:号)?|\d+番地?(?:\d+号?)?)\s*[^\d\s\-番地号の].*$/,"$1") // 建物名を外す
+    .replace(/\s+/g,"");
+  const town=a.replace(/[\d一二三四五六七八九十]+丁目.*$|\d.*$/,""); // 番地を外す
+  const city=(a.match(/^(?:.{2,3}?[都道府県])?.+?[市区町村]/)||[""])[0];
+  return[...new Set([a,a.replace(/(\d+丁目).*$/,"$1"),town,city])].filter(Boolean);
+}
+// 「1234-26」のように番地だけを入れたときは、いま表示している地域の町名を前に付けて探す
+async function townOf(p){
+  if(/[市区町村]/.test(p.name)&&!/\s|駅$|^緯度経度/.test(p.name))
+    return p.name.replace(/[\d０-９一二三四五六七八九十]+丁目.*$|[\d０-９].*$/,"");
+  let town="";
+  try{
+    const r=await (await fetch("https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat="+p.lat+"&lon="+p.lon)).json();
+    const n=r.results&&r.results.lv01Nm;if(n&&n!=="-")town=n;
+  }catch(e){}
+  const city=await areaOf(p.lat,p.lon);
+  return city?city+town:"";
+}
+async function lookup(q){
+  const num=q.replace(/(\d)\s*[‐‑‒–—―−ー](?=\s*\d)/g,"$1-");
+  if(/^\d+(?:-|番地?の?|の)[\d\-番地号の]*$/.test(num)&&!/^\d{3}-\d{4}$/.test(num)&&cur){
+    const t=await townOf(cur);
+    if(t)q=t+num;
+  }
+  let res={list:[],failed:false};
+  for(const t of addrTerms(q)){
+    res=await lookupOne(t);
+    if(res.list.length||res.failed)break;
+  }
+  return res;
+}
+async function lookupOne(q){ // 地名・住所・郵便番号・駅名から候補を集める
   let term=q;
   if(/^\d{3}-?\d{4}$/.test(q)){ // 郵便番号 → 住所
     try{
