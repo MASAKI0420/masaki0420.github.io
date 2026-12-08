@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>お天気</title>
 <script>/* 位置情報は https でしか使えないので、http で開かれたら https に切り替える(ローカルはそのまま) */
 if(location.protocol==="http:"&&!/^(localhost|127\.|\[::1\]|192\.168\.|10\.)/.test(location.hostname))location.replace("https:"+location.href.slice(5));</script>
@@ -1502,6 +1502,38 @@ $("loc").addEventListener("click",()=>{
     }).catch(()=>load(s.lat,s.lon,s.name));
   }
   else if(s)load(s.lat,s.lon,s.name);else load(35.6895,139.6917,"東京");
+})();
+</script>
+<!-- ページ全体の拡大防止(地図・地球の拡大はそのまま) -->
+<style>*{touch-action:pan-x pan-y}
+@media (pointer:coarse){#globe{touch-action:pan-x pan-y}}
+html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>
+<script>
+(()=>{
+  const stop=e=>{if(e.cancelable)e.preventDefault()},o={passive:false,capture:true};
+  // スマホ: 2本指の拡大(iPhoneのSafariはviewport指定を無視するため)
+  ["gesturestart","gesturechange","gestureend"].forEach(t=>document.addEventListener(t,stop,o));
+  // 速いピンチ対策: 2本目の指が触れた時点と、動いた瞬間の両方で止める
+  ["touchstart","touchmove"].forEach(t=>window.addEventListener(t,e=>{if(e.touches.length>1)stop(e)},o));
+  // それでもすり抜けて拡大した場合は、指を離したあとに等倍へ戻す
+  const vv=window.visualViewport,meta=document.querySelector('meta[name="viewport"]'),base=meta.content;
+  let timer;
+  const reset=()=>{
+    clearTimeout(timer);
+    timer=setTimeout(()=>{
+      if(!vv||vv.scale<=1.01)return;
+      meta.content=base.replace("initial-scale=1,","initial-scale=1.0001,");
+      requestAnimationFrame(()=>{meta.content=base});
+    },100);
+  };
+  if(vv)vv.addEventListener("resize",reset);
+  ["touchend","touchcancel"].forEach(t=>window.addEventListener(t,reset,{passive:true,capture:true}));
+  // PC: Ctrl(⌘)+ホイール、タッチパッドのピンチ
+  window.addEventListener("wheel",e=>{if(e.ctrlKey||e.metaKey)stop(e)},o);
+  // PC: Ctrl(⌘)と +  -  0 のキー
+  window.addEventListener("keydown",e=>{
+    if((e.ctrlKey||e.metaKey)&&(["+","-","=",";","0"].includes(e.key)||["NumpadAdd","NumpadSubtract","Numpad0"].includes(e.code)))stop(e);
+  },o);
 })();
 </script>
 </body>
