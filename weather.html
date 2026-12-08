@@ -81,6 +81,7 @@ button:hover{background:rgba(255,255,255,.26)}
 #msg{min-height:1.4em;color:var(--ink2);font-size:.9rem;margin:-18px 0 14px}
 .now{text-align:center;padding:8px 0 10px}
 .place{font-size:1.15rem;letter-spacing:.04em}
+.parea{font-size:.95rem;color:var(--ink2);margin-top:2px}.parea:empty{display:none} /* 現在地の下の場所名 */
 .temp{font-size:6.5rem;font-weight:200;line-height:1.05;margin:4px 0;font-variant-numeric:tabular-nums}
 .temp sup{font-size:2.4rem;font-weight:300;vertical-align:top;position:relative;top:.7rem}
 .cond{font-size:1.2rem}
@@ -172,6 +173,7 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
   <p id="msg" role="status"></p>
   <section class="now" id="now" hidden>
     <div class="place" id="place"></div>
+    <div class="parea" id="parea"></div>
     <div class="temp" id="temp"></div>
     <div class="cond" id="cond"></div>
     <div class="hl" id="hl"></div>
@@ -946,7 +948,7 @@ function tab(main,sub,on,click,del){
 const saved=()=>cur?favs.findIndex(p=>same(p,cur)):-1;
 function drawFavs(){
   const x=$("favs").scrollLeft;$("favs").innerHTML="";
-  tab("➤ 現在地",here&&here.area,cur&&cur.name==="現在地",()=>{clearCands();$("loc").click()});
+  tab("➤ 現在地","",cur&&cur.name==="現在地",()=>{clearCands();$("loc").click()});
   favs.forEach(p=>{const m=short(p.name);tab(m,p.sub&&!p.sub.includes(m)?p.sub:"",cur&&cur.name!=="現在地"&&same(p,cur),()=>{clearCands();load(p.lat,p.lon,p.name)},()=>remove(p))});
   $("favs").scrollLeft=x;
 }
@@ -994,7 +996,7 @@ async function load(lat,lon,name){
   try{
     const res=await fetch(u);if(!res.ok)throw 0;
     const d=await res.json();d.latitude=lat;d.longitude=lon; /* 地図の印は予報の格子点ではなく、選んだ場所(駅など)の真上に置く */render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
-    if(name==="現在地")areaOf(lat,lon).then(area=>{here={area,lat,lon};try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
+    if(name==="現在地")areaOf(lat,lon).then(area=>{here={area,lat,lon};if(cur&&cur.name==="現在地")$("parea").textContent=area||"";try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
     try{localStorage.setItem("wxlast",JSON.stringify({lat,lon,name,at:Date.now(),d}))}catch(e){} // 次回すぐ表示する用
   }catch(e){msg("天気を取得できませんでした。通信状況を確認して、もう一度お試しください。")}
@@ -1033,6 +1035,7 @@ function render(d,name,kv){
   const c=d.current,day=c.is_day,w=info(c.weather_code,day);
   sky(c.weather_code,day);
   $("place").textContent=name;
+  $("parea").textContent=name==="現在地"&&here&&here.area&&Math.abs(here.lat-d.latitude)<0.05&&Math.abs(here.lon-d.longitude)<0.05?here.area:""; // 現在地なら市区町村名を下に
   $("temp").innerHTML=r(c.temperature_2m)+"<sup>°</sup>";
   $("cond").innerHTML=`<div class="bigi">${w.i}</div><div>${w.t}</div>`;
   $("hl").textContent="最高 "+r(d.daily.temperature_2m_max[0])+"° / 最低 "+r(d.daily.temperature_2m_min[0])+"°";
