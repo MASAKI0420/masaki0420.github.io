@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>お天気</title>
+<!-- 速く読み込むため、使うサーバーへ先に接続しておく -->
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preconnect" href="https://cyberjapandata.gsi.go.jp" crossorigin>
+<link rel="preconnect" href="https://www.jma.go.jp" crossorigin>
+<link rel="preconnect" href="https://msearch.gsi.go.jp" crossorigin>
+<link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 #map{height:min(62vh,460px);border-radius:12px;overflow:hidden;background:#dfe6ee}
@@ -31,6 +39,18 @@ html{scrollbar-width:none}
 ::-webkit-scrollbar{display:none}
 .cands button{flex:none;padding:10px 14px;font-size:.9rem;border-radius:12px;text-align:left}
 .cands button[aria-current=true]{background:rgba(255,255,255,.34);border-color:#fff}
+/* 予測変換: 検索欄の下に重ねて表示し、指でスクロールできる */
+#f{position:relative}
+#f .cands{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:2000;margin:0;gap:0;max-height:min(55vh,360px);
+  background:rgba(18,28,48,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.35);padding:4px;-webkit-overflow-scrolling:touch}
+#f .cands button{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:10px;background:none;color:#fff;padding:12px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#f .cands button+button{border-top:1px solid rgba(255,255,255,.08)}
+#f .cands button:hover,#f .cands button.on{background:rgba(255,255,255,.16)}
+#f .cands i{font-style:normal;flex:none;width:1.3em;text-align:center;opacity:.8}
+#f .cands span{overflow:hidden;text-overflow:ellipsis}
+#f .cands mark{background:none;color:#ffd75e;font-weight:700}
+#f .cands .wait{padding:10px 12px;font-size:.8rem;color:rgba(255,255,255,.6)}
 .note{font-size:.72rem;color:var(--ink2);margin-top:8px}
 :root{
   --sky1:#2b5a8a;--sky2:#7fb2d9;--ink:#fff;--ink2:rgba(255,255,255,.72);
@@ -147,9 +167,9 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
     <input id="q" type="search" placeholder="地名・住所・駅名で検索" aria-label="都市名" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <button type="submit">検索</button>
     <button type="button" id="loc" aria-label="現在地を使う">現在地</button>
+    <div class="cands" id="cands" role="listbox" aria-label="予測変換"></div>
   </form>
   <p id="msg" role="status"></p>
-  <div class="cands" id="cands"></div>
   <section class="now" id="now" hidden>
     <div class="place" id="place"></div>
     <div class="temp" id="temp"></div>
@@ -188,9 +208,15 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <!-- 拡大してもぼやけない地図(線と文字を端末で描く) -->
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css">
-<script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
-<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
+<!-- 重いので天気の表示を待たせないよう、後から読み込む(読み込めたら地図がくっきりに切り替わる) -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" media="print" onload="this.media='all'">
+<script>
+(function(){
+  const add=(src,next)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=next;document.head.appendChild(s)};
+  const go=()=>add("https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js",()=>add("https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js",()=>window.wxVec&&window.wxVec()));
+  if(document.readyState==="complete")setTimeout(go,0);else addEventListener("load",()=>setTimeout(go,0));
+})();
+</script>
 <script>
 const $=id=>document.getElementById(id);
 let map,pin,frames=[],layers=[],ri=0,timer=null,gen=0,lastPos=null,inView=true,radarAt=0;
@@ -744,9 +770,11 @@ async function radar(lat,lon,keep){
     const MF=MAPFAN_TILE?L.tileLayer(MAPFAN_TILE,{minZoom:0,maxZoom:25,maxNativeZoom:18,zIndex:1,attribution:"© MapFan / Increment P Corporation"}):null;
     if(MF)MF.addTo(map);else G.std.addTo(map); // 標準地図: 鉄道路線・駅名・道路が見やすい
     // 標準地図は、くっきり表示できる地図を使う。読み込めない端末では今までの画像の地図のまま
-    let V=null;
+    let V=null,vFail=false;
+    window.wxVec=()=>world(); // 地図ライブラリを読み込めたら切り替える
     try{if(!MF&&window.maplibregl&&L.maplibreGL)V=L.maplibreGL({style:"https://tile.openstreetmap.jp/styles/osm-bright-ja/style.json",maxZoom:24,attribution:"© OpenStreetMap contributors"})}catch(e){}
     function vector(){ // くっきり地図の表示・非表示。表示できたら true
+      if(!V&&!MF&&!vFail&&window.maplibregl&&L.maplibreGL)try{V=L.maplibreGL({style:"https://tile.openstreetmap.jp/styles/osm-bright-ja/style.json",maxZoom:24,attribution:"© OpenStreetMap contributors"})}catch(e){vFail=true} // 後から読み込めたとき
       if(!V)return false;
       const on=sel==="std"&&map.getZoom()>=2; // 世界全体を表示する大きさでは画像の地図(位置がずれないように)
       try{
@@ -755,7 +783,7 @@ async function radar(lat,lon,keep){
           const m=V.getMaplibreMap();
           let ok=false;
           m.once("styledata",()=>{ok=true}); // 地図の設定が読めたか
-          m.on("error",()=>{if(!ok&&V){map.removeLayer(V);V=null;world()}});
+          m.on("error",()=>{if(!ok&&V){map.removeLayer(V);V=null;vFail=true;world()}});
         }
         if(!on&&map.hasLayer(V))map.removeLayer(V);
       }catch(e){try{map.removeLayer(V)}catch(_){}V=null;return false}
@@ -968,6 +996,7 @@ async function load(lat,lon,name){
     const d=await res.json();d.latitude=lat;d.longitude=lon; /* 地図の印は予報の格子点ではなく、選んだ場所(駅など)の真上に置く */render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
     if(name==="現在地")areaOf(lat,lon).then(area=>{here={area,lat,lon};try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
+    try{localStorage.setItem("wxlast",JSON.stringify({lat,lon,name,at:Date.now(),d}))}catch(e){} // 次回すぐ表示する用
   }catch(e){msg("天気を取得できませんでした。通信状況を確認して、もう一度お試しください。")}
 }
 // 天気の共有(LINE・ほかのアプリ)
@@ -1175,24 +1204,68 @@ async function lookupOne(q){ // 地名・住所・郵便番号・駅名から候
   else{others.forEach(add);addSt()}
   return{list,failed:[a,b,c].every(x=>x.status==="rejected")};
 }
-let sq=0,st;
-function clearCands(){clearTimeout(st);sq++;$("cands").innerHTML=""} // 待機中・通信中の候補も取り消す
-function suggest(){ // 入力中の候補表示
+let sq=0,st,hi=-1;
+const sCache=new Map(); // 同じ文字は通信しない
+function clearCands(){clearTimeout(st);sq++;hi=-1;$("cands").innerHTML=""} // 待機中・通信中の候補も取り消す
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+try{localStorage.removeItem("wxhist")}catch(e){} // 以前保存した入力履歴は消す
+function pick(p){clearCands();$("q").value=p.name;$("q").blur();load(p.lat,p.lon,p.name)}
+function drawCands(q,list,waiting){ // 候補を描く(入力した文字を強調)
+  const box=$("cands"),top=box.scrollTop;box.innerHTML="";hi=-1;
+  const k=q.toLowerCase();
+  list.forEach(p=>{
+    const b=document.createElement("button");b.type="button";b.setAttribute("role","option");
+    const i=k?p.name.toLowerCase().indexOf(k):-1;
+    const t=i<0?esc(p.name):esc(p.name.slice(0,i))+"<mark>"+esc(p.name.slice(i,i+q.length))+"</mark>"+esc(p.name.slice(i+q.length));
+    b.innerHTML="<i>"+(/駅$/.test(p.name)?"🚉":"📍")+"</i><span>"+t+"</span>";
+    b.addEventListener("pointerdown",e=>e.preventDefault()); // キーボードを閉じずに選べる
+    b.addEventListener("click",()=>pick(p));
+    box.appendChild(b);
+  });
+  if(waiting){const w=document.createElement("div");w.className="wait";w.textContent="候補を探しています…";box.appendChild(w)}
+  box.scrollTop=top;
+}
+function suggest(){ // 入力中の候補表示(すぐ出し、届いた順に足していく)
   clearCands();
   const q=$("q").value.trim().normalize("NFKC"),my=sq;
-  if(!q)return;
+  if(!q)return; // 入力している文字の候補だけを出す
+  const merge=net=>net;
+  if(sCache.has(q)){drawCands(q,sCache.get(q),false);return}
+  drawCands(q,[],true);
   st=setTimeout(async()=>{
     try{
-      const {list}=await lookup(q);
-      if(my!==sq)return;
-      list.forEach(p=>{
-        const btn=document.createElement("button");btn.type="button";btn.textContent=p.name;
-        btn.addEventListener("click",()=>{clearCands();$("q").value=p.name;$("q").blur();load(p.lat,p.lon,p.name)});
-        $("cands").appendChild(btn);
-      });
-    }catch(e){}
-  },350);
+      let list;
+      if(/^\d{3}-?\d{4}$/.test(q))list=(await lookup(q)).list;
+      else{
+        const pre=PLACES.filter(p=>p.re.test(q)).flatMap(p=>p.list),got={a:[],b:[],c:[]};
+        const key=p=>p.lat.toFixed(2)+","+p.lon.toFixed(2);
+        const build=()=>{ // 検索と同じ並べ方
+          const seen=new Set(),out=[],add=p=>{if(!seen.has(key(p))){seen.add(key(p));out.push(p)}};
+          const others=[...pre,...got.a,...got.b],addSt=()=>got.c.forEach(p=>{out.push(p);seen.add(key(p))});
+          if(/駅$/.test(q)){addSt();others.forEach(add)}else{others.forEach(add);addSt()}
+          return out;
+        };
+        let left=3;
+        const step=(k,p)=>p.then(v=>{got[k]=v}).catch(()=>{}).finally(()=>{left--;if(my===sq)drawCands(q,merge(build()),left>0)});
+        await Promise.all([step("a",gsi(q)),step("b",geo(q)),step("c",stations(q))]);
+        list=build();
+        if(!list.length)list=(await lookup(q)).list; // 見つからないときは表記を変えて探す
+      }
+      sCache.set(q,list);
+      if(my===sq)drawCands(q,merge(list),false);
+    }catch(e){if(my===sq)clearCands()}
+  },180);
 }
+$("q").addEventListener("keydown",e=>{ // PC: ↑↓で選んでEnter
+  const bs=[...$("cands").querySelectorAll("button")];
+  if(e.key==="Escape"){clearCands();return}
+  if(!bs.length||(e.key!=="ArrowDown"&&e.key!=="ArrowUp"&&e.key!=="Enter"))return;
+  if(e.key==="Enter"){if(hi>=0){e.preventDefault();bs[hi].click()}return}
+  e.preventDefault();
+  hi=(hi+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length;
+  bs.forEach((b,i)=>b.classList.toggle("on",i===hi));bs[hi].scrollIntoView({block:"nearest"});
+});
+document.addEventListener("pointerdown",e=>{if(!e.target.closest("#f"))clearCands()}); // 外を触ったら閉じる
 async function search(q){
   q=q.trim().normalize("NFKC");
   clearCands();
@@ -1302,6 +1375,9 @@ $("loc").addEventListener("click",()=>{
 })();
 (function init(){
   let s=null;try{s=JSON.parse(localStorage.getItem("wx"))}catch(e){}
+  // 前回の天気があれば先に表示(6時間以内)。そのあと最新の天気に差し替える
+  try{const c=JSON.parse(localStorage.getItem("wxlast"));
+    if(s&&c&&c.d&&c.name===s.name&&Date.now()-c.at<216e5){render(c.d,c.name,false);cur={lat:c.lat,lon:c.lon,name:c.name};drawFavs()}}catch(e){}
   if(s)load(s.lat,s.lon,s.name);else load(35.6895,139.6917,"東京");
 })();
 </script>
