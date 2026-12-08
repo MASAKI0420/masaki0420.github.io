@@ -1349,12 +1349,21 @@ async function hereLoad(){
   msg("現在地を取得中…");
   const acc=gpsNow(10000,show);
   gpsQuick().then(show).catch(()=>{});
+  let ipShown=false;
+  setTimeout(async()=>{ // 3秒たっても位置が来ない(APKのアプリ内などでGPSが使えない)ときは、通信回線からおおよその位置ですぐ表示
+    if(fin||shown||g!==hereGen)return;
+    try{const q=await ipHere();if(fin||shown||g!==hereGen)return;
+      shown={latitude:q[0],longitude:q[1]};ipShown=true;
+      await load(q[0],q[1],"現在地");
+      if(!fin&&g===hereGen)msg("GPSを待っています…(いまは、おおよその現在地を表示しています)");
+    }catch(e){}
+  },3000);
   try{
     const p=await acc;fin=true;
     if(g!==hereGen)return; // あとから押された方を優先
     const moved=!shown||Math.hypot((p.coords.latitude-shown.latitude)*111000,(p.coords.longitude-shown.longitude)*111000*Math.cos(p.coords.latitude*Math.PI/180))>15;
     if(moved&&(!shown||(cur&&cur.name==="現在地")))await load(p.coords.latitude,p.coords.longitude,"現在地"); // ずれていたら正確な位置に直す。別の地点に切り替えていたら戻さない
-  }catch(e){fin=true;if(!shown)throw e}
+  }catch(e){fin=true;if(!shown)throw e;if(ipShown&&g===hereGen)msg(gpsWhy(e)+"(いまは、おおよその現在地を表示しています)")}
 }
 // 現在地を見ている間は、GPSを見続けて位置を正確に保つ(誤差50m以内のGPSの位置だけ使う)
 let follow=null,followAt=0;
@@ -1371,6 +1380,8 @@ function gpsFollow(){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)gpsStop();else if(cur&&cur.name==="現在地")gpsFollow()});
 function gpsWhy(e){ // 位置情報が取れなかった理由
   if(!window.isSecureContext)return "このURL(http)では位置情報を使えません。https:// で始まるURLで公開・表示してください。";
+  if(/; wv\)/.test(navigator.userAgent)) // APKに変換したアプリの中で開いているとき
+    return "アプリ内ではGPSが使えませんでした。端末の「設定」→「アプリ」→このアプリ→「権限」→「位置情報」を「許可」(正確な位置情報もオン)にしてください。許可の項目が無い場合は、APK側が位置情報に対応していません。";
   if(e&&e.code===1)return window.top!==window
     ?"埋め込み表示のため位置情報が使えません。ページを直接(新しいタブで)開いてください。"
     :"位置情報が許可されていません。ブラウザのサイト設定で、このサイトの位置情報を「許可」にしてください。";
