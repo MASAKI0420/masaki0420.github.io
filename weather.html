@@ -120,6 +120,14 @@ button:hover{background:rgba(255,255,255,.26)}
 .gpin{transform:translate(-50%,-100%);text-align:center;color:#fff;font-size:.8rem;white-space:nowrap;pointer-events:none;text-shadow:0 0 4px #000,0 0 4px #000}
 .gpin i{display:block;font-style:normal;font-size:1.5rem;line-height:1}
 #rp{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.22)} /* 地図が動くたびにぼかしを再計算しないように */
+/* 長押ししても青い選択やコピーのメニューを出さない(検索欄は選択・貼り付けできる) */
+body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+#map img,#map canvas{-webkit-touch-callout:none;-webkit-user-drag:none}
+/* 天気の共有 */
+.share{display:flex;gap:8px;margin-top:10px}
+.share button{flex:1;padding:10px 8px;font-size:.92rem}
+.share #line{background:#06c755;border-color:#06c755;font-weight:700}
 </style>
 </head>
 <body>
@@ -139,6 +147,10 @@ button:hover{background:rgba(255,255,255,.26)}
     <div class="hl" id="hl"></div>
     <div class="strip" id="strip" aria-label="1時間ごとの予報(横にスライドできます)"></div>
     <div class="outlook" id="outlook" hidden></div>
+    <div class="share">
+      <button type="button" id="line">LINEで送る</button>
+      <button type="button" id="share">ほかのアプリで共有</button>
+    </div>
   </section>
   <section class="panel" id="pp" hidden><h2>降水確率(6時間ごと)</h2><div class="pop" id="pop"></div></section>
   <section class="panel" id="rp" hidden>
@@ -148,7 +160,7 @@ button:hover{background:rgba(255,255,255,.26)}
       <div class="tb" id="tb"></div>
       <div id="globe" hidden></div>
       <div class="gattr" id="gattr" hidden>地理院タイル, 気象データ © 気象庁</div>
-      <div class="hint" id="hint" aria-hidden="true">二本指で地図を操作できます</div>
+      <div class="hint" id="hint" aria-hidden="true">長押しか二本指で地図を操作できます</div>
       <div class="lg" id="lg"><div class="r"><i style="background:#f2f2ff"></i>0~1</div><div class="r"><i style="background:#a0d2ff"></i>1~5</div><div class="r"><i style="background:#218cff"></i>5~10</div><div class="r"><i style="background:#0041ff"></i>10~20</div><div class="r"><i style="background:#faf500"></i>20~30</div><div class="r"><i style="background:#ff9900"></i>30~50</div><div class="r"><i style="background:#ff2800"></i>50~80</div><div class="r"><i style="background:#b40068"></i>80~</div><div class="r" style="margin-top:2px">(mm/h)</div>
       </div>
     </div>
@@ -388,7 +400,38 @@ async function radar(lat,lon,keep){
     if(coarse){ // スマホ: 1本指はページのスクロール、2本指で地図の移動・拡大縮小
       const c=map.getContainer();
       c.addEventListener("touchstart",e=>{if(e.touches.length>=2){$("hint").classList.remove("on");if(e.cancelable)e.preventDefault()}},{passive:false});
-      c.addEventListener("touchmove",e=>{if(e.touches.length>=2){if(e.cancelable)e.preventDefault()}else hint("二本指で地図を操作できます")},{passive:false});
+      // 1秒長押しすると、スクロールするか地図の外に触れるまで1本指で地図を移動できる
+      let lt,free=false,fresh=false,moved=false,skip=false,x=0,y=0;
+      c.addEventListener("touchstart",e=>{
+        clearTimeout(lt);
+        fresh=moved=false;
+        skip=e.touches.length!==1||!!e.target.closest(".leaflet-control"); // 二本指・地図上のボタンは対象外
+        if(skip)return;
+        x=e.touches[0].clientX;y=e.touches[0].clientY;
+        if(!free)lt=setTimeout(()=>{free=fresh=true;if(navigator.vibrate)navigator.vibrate(30);hint("指を動かすと地図を移動できます")},1000);
+      },{passive:true});
+      c.addEventListener("touchmove",e=>{
+        if(e.touches.length>=2){clearTimeout(lt);skip=true;if(e.cancelable)e.preventDefault();return}
+        const t=e.touches[0],dx=t.clientX-x,dy=t.clientY-y;
+        if(free){
+          if(e.cancelable)e.preventDefault();
+          if(skip||(!moved&&Math.hypot(dx,dy)<=(fresh?0:10)))return; // 小さな指のぶれはタップとして扱う
+          moved=true;
+          $("hint").classList.remove("on");
+          x=t.clientX;y=t.clientY;
+          map.panBy([-dx,-dy],{animate:false});
+        }else if(Math.hypot(dx,dy)>10){ // 指がすぐ動いたときはページのスクロール
+          clearTimeout(lt);
+          if(!skip)hint("長押しか二本指で地図を操作できます");
+        }
+      },{passive:false});
+      c.addEventListener("touchend",e=>{clearTimeout(lt);if((fresh||moved)&&e.cancelable)e.preventDefault()},{passive:false}); // 長押し・移動のあとは地点を選ばない
+      c.addEventListener("touchcancel",()=>clearTimeout(lt));
+      // ページをスクロールするか、地図の外に触れたら解除(拡大率・再生の操作では解除しない)
+      const lock=()=>{clearTimeout(lt);free=false;$("hint").classList.remove("on")};
+      document.addEventListener("touchstart",e=>{if(!e.target.closest(".mapwrap,.zr,.rc"))lock()},{capture:true,passive:true});
+      window.addEventListener("scroll",()=>{if(free)lock()},{passive:true});
+      c.addEventListener("contextmenu",e=>e.preventDefault());
     }
     // 海外の地図: 日本語表記のタイル(OpenStreetMap Japan)。航空写真は文字なし(Esri)。
     // 日本語タイルが読み込めないときは Esri の地図に切り替える
@@ -413,7 +456,7 @@ async function radar(lat,lon,keep){
     // 地図の中心が日本なら地理院タイル、海外ならEsriを、選んだ種類(標準・淡色・航空写真)で表示する
     function world(){
       if(MF){Object.values(G).concat(Object.values(W)).forEach(l=>{if(map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(MF))MF.addTo(map);return}
-      const c=map.getCenter().wrap(),jp=true; // 日本が中心なら、縮小しても地理院地図と雨雲のまま
+      const c=map.getCenter().wrap(),jp=inJapan(c.lat,c.lng); // 地理院地図は海外を拡大すると表示されないため
       Object.keys(G).forEach(k=>{const o=jp?1:0;if(G[k].options.opacity!==o)G[k].setOpacity(o)});
       Object.keys(W).forEach(k=>{
         const on=!jp&&k===sel;
@@ -608,6 +651,25 @@ async function load(lat,lon,name){
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
   }catch(e){msg("天気を取得できませんでした。通信状況を確認して、もう一度お試しください。")}
 }
+// 天気の共有(LINE・ほかのアプリ)
+let shareInfo="";
+function shareText(){
+  const n=$("place").textContent;
+  const place=n==="現在地"?((here&&here.area)||n):n; // 相手に伝わるように市区町村名にする
+  const url=/^https?:$/.test(location.protocol)?"\n"+location.href:"";
+  return "【"+place+"の天気】\n"+shareInfo+url;
+}
+function openLine(){window.open("https://line.me/R/share?text="+encodeURIComponent(shareText()),"_blank","noopener")}
+$("line").addEventListener("click",openLine);
+$("share").addEventListener("click",async()=>{
+  const text=shareText();
+  if(navigator.share){
+    try{await navigator.share({text});return}catch(e){if(e.name==="AbortError")return}
+  }
+  try{await navigator.clipboard.writeText(text);msg("天気をコピーしました。送りたいアプリに貼り付けてください。")}
+  catch(e){msg("この環境では共有できません。「LINEで送る」をお試しください。")}
+  scrollTo({top:0,behavior:"smooth"});
+});
 function render(d,name,kv){
   const c=d.current,day=c.is_day,w=info(c.weather_code,day);
   sky(c.weather_code,day);
@@ -656,6 +718,11 @@ function render(d,name,kv){
     `<div><span>風速</span><b>${c.wind_speed_10m.toFixed(1)} m/s</b></div>`;
   ["now","pp","dp","sp"].forEach(i=>$(i).hidden=false);
   fitOne($("outlook"));
+  shareInfo=md(today)+"("+wdOf(today)+") "+c.time.slice(11,16)+"時点\n"+
+    w.i+" "+w.t+" "+r(c.temperature_2m)+"°\n"+
+    "最高 "+r(d.daily.temperature_2m_max[0])+"° / 最低 "+r(d.daily.temperature_2m_min[0])+"°\n"+
+    "降水確率(今日の最大) "+(d.daily.precipitation_probability_max[0]??"--")+"%\n"+
+    ol.textContent;
   wxTZ=d.timezone||"";
   radar(d.latitude,d.longitude,kv);
 }
