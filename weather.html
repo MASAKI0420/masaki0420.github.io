@@ -136,6 +136,8 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
 #globe .gpin{position:absolute}
 /* 軽量化: すりガラス(ぼかし)は再描画が重いので使わない */
 .panel{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.2)}
+/* スマホ: 右下の色の説明に触れても、下の地図を操作できるようにする */
+@media (pointer:coarse){.lg{pointer-events:none}}
 </style>
 </head>
 <body>
@@ -692,11 +694,12 @@ async function radar(lat,lon,keep){
       c.addEventListener("touchstart",e=>{
         clearTimeout(lt);
         fresh=moved=false;
-        skip=e.touches.length!==1||!!e.target.closest(".leaflet-control"); // 二本指・地図上のボタンは対象外
+        // 二本指・地図上のボタンは対象外。右下の出典と、長押し後の+−ボタンは地図の操作に使える
+        skip=e.touches.length!==1||!!e.target.closest(".leaflet-control")&&!e.target.closest(".leaflet-control-attribution")&&!(touchFree&&e.target.closest(".leaflet-control-zoom"));
         if(skip)return;
         x=e.touches[0].clientX;y=e.touches[0].clientY;
         if(!touchFree)lt=setTimeout(()=>{touchFree=fresh=true;if(navigator.vibrate)navigator.vibrate(30);hint("指を動かすと地図を移動できます")},1000);
-      },{passive:true});
+      },{capture:true,passive:true}); // +−ボタンの上でも受け取る
       c.addEventListener("touchmove",e=>{
         if(e.touches.length>=2){clearTimeout(lt);skip=true;if(e.cancelable)e.preventDefault();return}
         const t=e.touches[0],dx=t.clientX-x,dy=t.clientY-y;
@@ -778,7 +781,10 @@ async function radar(lat,lon,keep){
     });
     map.on("baselayerchange",e=>{sel=Object.keys(G).find(k=>G[k]===e.layer)||sel;world()});
     map.on("click",e=>{if(!canPick())return;const c=e.latlng.wrap();pickAt(c.lat,c.lng)});
-    if(!MF)L.control.layers({"標準地図(路線・駅)":G.std,"淡色地図":G.pale,"航空写真":G.photo},null,{position:"topright"}).addTo(map);
+    if(!MF){
+      const lc=L.control.layers({"標準地図(路線・駅)":G.std,"淡色地図":G.pale,"航空写真":G.photo},null,{position:"topright"}).addTo(map);
+      lc.getContainer().addEventListener("click",e=>{if(e.target.closest("label"))setTimeout(()=>lc.collapse(),0)}); // 地図の種類を選んだら一覧を閉じる
+    }
   }
   if(!keep){hideGlobe(); // 住所は、番地の場所が分かるように大きく表示する
     const nm=$("place").textContent;
