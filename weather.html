@@ -656,19 +656,30 @@ let shareInfo="";
 function shareText(){
   const n=$("place").textContent;
   const place=n==="現在地"?((here&&here.area)||n):n; // 相手に伝わるように市区町村名にする
-  const url=/^https?:$/.test(location.protocol)?"\n"+location.href:"";
+  const pc=!matchMedia("(pointer:coarse)").matches; // パソコンは公開ページのURLを下に付ける
+  const url=pc?"\nhttps://masaki0420.github.io/weather.html":/^https?:$/.test(location.protocol)?"\n"+location.href:"";
   return "【"+place+"の天気】\n"+shareInfo+url;
 }
 function openLine(){window.open("https://line.me/R/share?text="+encodeURIComponent(shareText()),"_blank","noopener")}
 $("line").addEventListener("click",openLine);
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true}catch(e){}
+  const t=document.createElement("textarea");t.value=text;t.style.cssText="position:fixed;opacity:0";
+  document.body.appendChild(t);t.select();
+  let ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  t.remove();return ok;
+}
+let copied;
 $("share").addEventListener("click",async()=>{
-  const text=shareText();
-  if(navigator.share){
+  const text=shareText(),btn=$("share");
+  if(matchMedia("(pointer:coarse)").matches&&navigator.share){ // スマホ・タブレットは共有メニュー
     try{await navigator.share({text});return}catch(e){if(e.name==="AbortError")return}
   }
-  try{await navigator.clipboard.writeText(text);msg("天気をコピーしました。送りたいアプリに貼り付けてください。")}
-  catch(e){msg("この環境では共有できません。「LINEで送る」をお試しください。")}
-  scrollTo({top:0,behavior:"smooth"});
+  // パソコンは文章をコピーして、好きなアプリに貼り付けられるようにする
+  if(await copyText(text)){
+    btn.textContent="コピーしました";clearTimeout(copied);
+    copied=setTimeout(()=>btn.textContent="ほかのアプリで共有",2000);
+  }else prompt("この文章をコピーしてください",text.replace(/\n/g," "));
 });
 function render(d,name,kv){
   const c=d.current,day=c.is_day,w=info(c.weather_code,day);
