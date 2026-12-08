@@ -134,7 +134,7 @@ input{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 <main>
   <nav class="top" aria-label="保存した地点"><div class="tabs"><div class="favs" id="favs"></div><button type="button" id="add" aria-label="地点を追加">+</button></div></nav>
   <form id="f">
-    <input id="q" type="search" placeholder="地名・住所で検索" aria-label="都市名" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <input id="q" type="search" placeholder="地名・住所・駅名で検索" aria-label="都市名" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <button type="submit">検索</button>
     <button type="button" id="loc" aria-label="現在地を使う">現在地</button>
   </form>
@@ -174,6 +174,7 @@ input{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
   </section>
   <section class="panel" id="dp" hidden><h2>10日間の予報</h2><div id="days"></div></section>
   <section class="panel" id="sp" hidden><h2>いまの状態</h2><div class="stats" id="stats"></div></section>
+  <p class="note" style="text-align:center;margin-bottom:8px">駅の検索: HeartRails Express</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -245,7 +246,7 @@ const loadGlobe=()=>glLoad||(glLoad=new Promise((ok,ng)=>{
   const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js";
   s.onload=ok;s.onerror=ng;document.head.appendChild(s);
 }).catch(e=>{glLoad=null;throw e}));
-// 地球の上の雨雲: 世界はRainViewer、日本付近は気象庁の雨雲を、小さな点にして地球に重ねる
+// 地球の上の雨雲: 世界はRainViewer、日本付近は気象庁の雨雲を、小さな点にして地球に重ねる(地球表示の部品だけで描く)
 let gtok=0,gdone=0,rvInfoP=null,rvAt=0;
 const gcache=new Map(); // コマごとの点を記憶して、アニメーションを滑らかにする
 function rvInfo(){ // RainViewerの世界の雨雲(過去+予測)の一覧
@@ -278,30 +279,45 @@ function tilePts(url,x,y,N,S,pts,r,skip,jma){ // タイル1枚を読み取り、
     img.src=url;
   });
 }
+function dotSets(pts){ // 同じ色・大きさの点をまとめて、一度に描けるようにする(r は点の大きさ)
+  const m=new Map(),q=v=>Math.min(255,Math.round(v/51)*51);
+  for(const p of pts){
+    const color="rgb("+p.color.match(/\d+/g).map(q).join(",")+")",k=color+p.r;
+    if(!m.has(k))m.set(k,{color,size:p.r,list:[]});
+    m.get(k).list.push(p);
+  }
+  return [...m.values()];
+}
 function globePts(f){ // 1コマ分(日本は気象庁、世界はRainViewerの近い時刻)の点
   const key=(f.b?f.v:"")+"@"+(+f.t);
   if(gcache.has(key))return gcache.get(key);
   const pr=(async()=>{
     const pts=[],jobs=[],jp=!!f.b,rv=await rvInfo();
     if(jp)for(let x=13;x<=14;x++)for(let y=5;y<=7;y++)
-      jobs.push(tilePts(NOWC+f.b+"/none/"+f.v+"/surf/hrpns/4/"+x+"/"+y+".png",x,y,16,6,pts,.3,null,true));
+      jobs.push(tilePts(NOWC+f.b+"/none/"+f.v+"/surf/hrpns/4/"+x+"/"+y+".png",x,y,16,6,pts,1.4,null,true));
     if(rv&&rv.list.length){
       const t=+f.t/1000;let b=rv.list[0];
       for(const e of rv.list)if(Math.abs(e.time-t)<Math.abs(b.time-t))b=e;
       for(let x=0;x<4;x++)for(let y=0;y<4;y++)
-        jobs.push(tilePts(rv.host+b.path+"/256/2/"+x+"/"+y+"/2/1_1.png",x,y,4,4,pts,.8,jp?inJapan:null,false));
+        jobs.push(tilePts(rv.host+b.path+"/256/2/"+x+"/"+y+"/2/1_1.png",x,y,4,4,pts,3,jp?inJapan:null,false));
     }
     await Promise.all(jobs);
-    return pts;
+    return dotSets(pts);
   })();
   gcache.set(key,pr);
   return pr;
 }
+let gBusy=0,gWait; // 地球を操作した時刻
 async function globeRadar(){
   if(!gl||!glOn)return;
+  clearTimeout(gWait);
+  const rest=500-(Date.now()-gBusy);
+  if(rest>0){gWait=setTimeout(globeRadar,rest);return} // 回している間は雨雲を差し替えない
   const f=frames[ri]||{t:new Date()},my=++gtok,pts=await globePts(f);
   if(!gl||!glOn||my<gdone)return; // 古い読み込みの結果で新しい表示を上書きしない
-  gdone=my;gl.pointsData(pts);wakeGlobe(500); // 更新した直後だけ描画し、すぐ止めて負担を減らす
+  gdone=my;
+  try{gl.particlesData(pts)}catch(e){} // 雨雲が描けなくても地球は表示する
+  wakeGlobe(Date.now()-gBusy<3000?3000:500);
 }
 // 地図・地球をクリック(タッチ)した場所の天気を表示する
 let stay=false;
@@ -340,16 +356,24 @@ async function showGlobe(){
       .htmlLat("lat").htmlLng("lng").htmlAltitude(.005)
       .htmlElement(d=>{const e=document.createElement("div");e.className="gpin";e.innerHTML="<i>📍</i>";const n=document.createElement("span");n.textContent=d.name;e.appendChild(n);return e})
       .onZoom(p=>{if(glOn&&p.altitude<1.38)hideGlobe(p)})
-      .onGlobeClick(c=>{if(canPick())pickAt(c.lat,c.lng)})
-      .pointLat("lat").pointLng("lng").pointColor("color").pointAltitude(.002).pointRadius("r").pointResolution(4).pointsMerge(true).pointsTransitionDuration(0).pointsData([]);
+      .onGlobeClick(c=>{if(canPick())pickAt(c.lat,c.lng)});
     gl.renderer().setPixelRatio(1); // 高解像度の画面でも等倍で描画
-    ["pointerdown","pointermove","wheel","touchstart","touchmove"].forEach(n=>el.addEventListener(n,()=>wakeGlobe(),{passive:true}));
+    try{ // 雨雲の点
+      gl.particlesList("list").particleLat("lat").particleLng("lng").particleAltitude(.004).particlesColor("color").particlesSize("size")
+        .pointerEventsFilter(o=>o.type!=="Points"&&o.__globeObjType!=="particles"); // 点を押しても、下の地球を押したことにする
+    }catch(e){}
+    ["pointerdown","pointermove","wheel","touchstart","touchmove"].forEach(n=>el.addEventListener(n,e=>{if(n!=="pointermove"||e.buttons)gBusy=Date.now();wakeGlobe()},{passive:true}));
     el.addEventListener("pointerdown",armMap,{passive:true});
     el.addEventListener("wheel",()=>{if(!armed&&!matchMedia("(pointer:coarse)").matches)mapHint(wasArmed?"もう一度クリックして地図を動かします":"地球をクリックすると拡大・縮小できます")},{passive:true});
     gl.controls().enablePan=false;
     glZoom(armed||matchMedia("(pointer:coarse)").matches);
   }else{gl.width(el.clientWidth).height(el.clientHeight)}
-  (async()=>{for(const f of frames.slice())await globePts(f)})(); // 全コマを先に読み込む
+  (async()=>{for(const f of frames.slice()){ // 全コマを先に読み込む(操作中は待つ)
+    while(glOn&&Date.now()-gBusy<1000)await new Promise(ok=>setTimeout(ok,300));
+    if(!glOn)return;
+    await globePts(f);
+    await new Promise(ok=>setTimeout(ok,150));
+  }})();
   wakeGlobe();
   const c=map.getCenter();
   gl.pointOfView({lat:c.lat,lng:c.lng,altitude:1.4},0);
@@ -646,7 +670,7 @@ async function load(lat,lon,name){
   "&timezone=auto&forecast_days=10&wind_speed_unit=ms";
   try{
     const res=await fetch(u);if(!res.ok)throw 0;
-    const d=await res.json();render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
+    const d=await res.json();d.latitude=lat;d.longitude=lon; /* 地図の印は予報の格子点ではなく、選んだ場所(駅など)の真上に置く */render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
     if(name==="現在地")areaOf(lat,lon).then(area=>{here={area};try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
   }catch(e){msg("天気を取得できませんでした。通信状況を確認して、もう一度お試しください。")}
@@ -751,11 +775,33 @@ const geo=async q=>{
     return{name:n,lat:p.latitude,lon:p.longitude};
   });
 };
+// 日本の駅(HeartRails Express)。同じ駅が路線ごとに返るので1つにまとめる
+let stn=0;
+const jsonp=url=>new Promise((ok,ng)=>{
+  const cb="wxst"+(++stn),el=document.createElement("script");
+  const done=()=>{clearTimeout(t);el.remove();window[cb]=()=>{}};
+  const t=setTimeout(()=>{done();ng()},4000);
+  window[cb]=d=>{done();ok(d)};
+  el.onerror=()=>{done();ng()};
+  el.src=url+"&jsonp="+cb;
+  document.head.appendChild(el);
+});
+const stations=async q=>{
+  const n=q.replace(/駅$/,"").trim();
+  if(!n)return[];
+  const d=await jsonp("https://express.heartrails.com/api/json?method=getStations&name="+encodeURIComponent(n));
+  const out=[];
+  ((d.response&&d.response.station)||[]).forEach(x=>{
+    const p={name:x.prefecture+" "+x.name+"駅",lat:+x.y,lon:+x.x};
+    if(!out.some(o=>o.name===p.name&&Math.abs(o.lat-p.lat)<0.02&&Math.abs(o.lon-p.lon)<0.02))out.push(p);
+  });
+  return out;
+};
 const PLACES=[ // 地名検索に出てこない極地
   {re:/南極|昭和基地|south\s*pole|antarctic/i,list:[{name:"南極点",lat:-90,lon:0},{name:"昭和基地(南極)",lat:-69.0,lon:39.58}]},
   {re:/北極|north\s*pole|arctic/i,list:[{name:"北極点",lat:90,lon:0}]}
 ];
-async function lookup(q){ // 地名・住所・郵便番号から候補を集める
+async function lookup(q){ // 地名・住所・郵便番号・駅名から候補を集める
   let term=q;
   if(/^\d{3}-?\d{4}$/.test(q)){ // 郵便番号 → 住所
     try{
@@ -763,14 +809,17 @@ async function lookup(q){ // 地名・住所・郵便番号から候補を集め
       if(z.results&&z.results[0]){const r=z.results[0];term=r.address1+r.address2+r.address3}
     }catch(e){}
   }
-  const [a,b]=await Promise.allSettled([gsi(term),geo(term)]);
+  const [a,b,c]=await Promise.allSettled([gsi(term),geo(term),stations(term)]);
   const seen=new Set(),list=[];
+  const key=p=>p.lat.toFixed(2)+","+p.lon.toFixed(2);
   const pre=PLACES.filter(p=>p.re.test(q)).flatMap(p=>p.list);
-  [...pre,...(a.status==="fulfilled"?a.value:[]),...(b.status==="fulfilled"?b.value:[])].forEach(p=>{
-    const k=p.lat.toFixed(2)+","+p.lon.toFixed(2);
-    if(!seen.has(k)){seen.add(k);list.push(p)}
-  });
-  return{list,failed:a.status==="rejected"&&b.status==="rejected"};
+  const sts=c.status==="fulfilled"?c.value:[];
+  const others=[...pre,...(a.status==="fulfilled"?a.value:[]),...(b.status==="fulfilled"?b.value:[])];
+  const add=p=>{if(!seen.has(key(p))){seen.add(key(p));list.push(p)}};
+  const addSt=()=>sts.forEach(p=>{list.push(p);seen.add(key(p))}); // 駅は近くに別の候補があっても省かない
+  if(/駅$/.test(term)){addSt();others.forEach(add)} // 「〇〇駅」は駅を先に表示
+  else{others.forEach(add);addSt()}
+  return{list,failed:[a,b,c].every(x=>x.status==="rejected")};
 }
 let sq=0,st;
 function clearCands(){clearTimeout(st);sq++;$("cands").innerHTML=""} // 待機中・通信中の候補も取り消す
