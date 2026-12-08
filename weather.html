@@ -1310,24 +1310,48 @@ async function search(q){
 $("q").addEventListener("input",suggest);
 $("f").addEventListener("submit",e=>{e.preventDefault();const q=$("q").value.trim();if(q){$("q").blur();search(q)}});
 // 今いる場所をGPSで取得(前に取った位置は使わず、毎回取り直す)。精度の高い位置を優先し、取れなければ端末の位置で代用
-function gpsNow(ms){ // 端末が覚えている位置ですぐ表示 → そのあとGPSで正確な位置に自動で直す
+function gpsNow(ms,onFix){ // 10秒かけてGPSの位置を集め、いちばん正確な位置(とその近くの位置の平均)を表示する
   return new Promise((ok,ng)=>{
     if(!navigator.geolocation||!window.isSecureContext){ng({code:0});return}
-    let best=null,shown=null,err=null,id=null,done=false;
-    const limit=ms||30000,good=10; // ±10m以内になるまで正確な位置を探す
-    const far=(a,b)=>{const y=(a.coords.latitude-b.coords.latitude)*111000,x=(a.coords.longitude-b.coords.longitude)*111000*Math.cos(a.coords.latitude*Math.PI/180);return Math.hypot(x,y)};
-    const end=()=>{if(done)return;done=true;clearTimeout(t);if(id!=null)navigator.geolocation.clearWatch(id);if(!shown)best?ok(best):ng(err||{code:3})};
-    const t=setTimeout(end,limit);
-    const take=p=>{
-      if(done||(best&&p.coords.accuracy>=best.coords.accuracy))return;
-      best=p;
-      if(!shown){shown=p;ok(p)} // 最初の位置ですぐ表示
-      else if(far(shown,p)>30&&cur&&cur.name==="現在地"){shown=p;load(p.coords.latitude,p.coords.longitude,"現在地")} // より正確な位置に直す
-      if(p.coords.accuracy<=good)end();
+    const wait=ms||10000,start=Date.now(),fixes=[];
+    let err=null,id=null,done=false;
+    const best=()=>fixes.reduce((a,b)=>b.accuracy<a.accuracy?b:a);
+    const tell=()=>{}; // 待ち時間は表示しない(すぐ表示して裏で正確にする)
+    const tk=setInterval(tell,500);tell();
+    const end=()=>{
+      if(done)return;
+      if(!fixes.length&&Date.now()-start<wait*2&&!(err&&err.code===1))return; // まだ1つも取れていなければ、もう少し待つ
+      done=true;clearInterval(tk);clearInterval(chk);if(id!=null)navigator.geolocation.clearWatch(id);
+      if(!fixes.length){ng(err||{code:3});return}
+      const b=best(),near=fixes.filter(f=>f.accuracy<=b.accuracy*1.5); // 正確な位置だけを、誤差の小さいものほど重くして平均
+      let w=0,la=0,lo=0;near.forEach(f=>{const k=1/(f.accuracy*f.accuracy);w+=k;la+=f.latitude*k;lo+=f.longitude*k});
+      ok({coords:{latitude:la/w,longitude:lo/w,accuracy:b.accuracy}});
     };
-    navigator.geolocation.getCurrentPosition(take,()=>{},{enableHighAccuracy:false,maximumAge:600000,timeout:2500}); // すぐ返る位置
-    id=navigator.geolocation.watchPosition(take,e=>{err=e;if(e.code===1)end()},{enableHighAccuracy:true,maximumAge:0,timeout:limit});
+    const chk=setInterval(()=>{if(Date.now()-start>=wait)end()},250);
+    id=navigator.geolocation.watchPosition(p=>{
+      const c=p.coords;fixes.push({latitude:c.latitude,longitude:c.longitude,accuracy:c.accuracy});tell();if(onFix)onFix(p);
+    },e=>{err=e;if(e.code===1){done=false;end()}},{enableHighAccuracy:true,maximumAge:0,timeout:wait*2});
   });
+}
+// すぐ表示用の位置(端末が覚えている位置 → だめなら前回の現在地)
+function gpsQuick(){
+  return new Promise((ok,ng)=>{
+    if(!navigator.geolocation||!window.isSecureContext){ng();return}
+    navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:false,maximumAge:30000,timeout:3000}); // 今いる場所(古い位置は使わない)
+  });
+}
+// 現在地をすぐ表示し、裏で10秒かけて取った正確な位置に差し替える
+async function hereLoad(){
+  let fin=false,shown=null;
+  const show=p=>{if(fin||shown)return;shown=p.coords;msg("");load(p.coords.latitude,p.coords.longitude,"現在地")}; // 最初に届いた今の位置ですぐ表示
+  msg("現在地を取得中…");
+  const acc=gpsNow(10000,show);
+  gpsQuick().then(show).catch(()=>{});
+  try{
+    const p=await acc;fin=true;
+    const moved=!shown||Math.hypot((p.coords.latitude-shown.latitude)*111000,(p.coords.longitude-shown.longitude)*111000*Math.cos(p.coords.latitude*Math.PI/180))>15;
+    if(moved&&(!shown||(cur&&cur.name==="現在地")))await load(p.coords.latitude,p.coords.longitude,"現在地"); // ずれていたら正確な位置に直す。別の地点に切り替えていたら戻さない
+  }catch(e){fin=true;if(!shown)throw e}
 }
 // 現在地を見ている間は、GPSを見続けて位置を正確に保つ(誤差50m以内のGPSの位置だけ使う)
 let follow=null,followAt=0;
@@ -1358,7 +1382,7 @@ async function ipHere(){ // GPSが使えないときの代わり(通信回線か
 }
 $("loc").addEventListener("click",()=>{
   msg("現在地を取得中…");
-  gpsNow().then(p=>load(p.coords.latitude,p.coords.longitude,"現在地"),async e=>{
+  hereLoad().catch(async e=>{
     const why=gpsWhy(e);
     try{const p=await ipHere();await load(p[0],p[1],"現在地");msg(why+"(いまは、おおよその現在地を表示しています)")}
     catch(_){msg(why)}
@@ -1392,12 +1416,15 @@ $("loc").addEventListener("click",()=>{
     return j>=0&&j<pages.length?{p:pages[j]}:null;
   }
   async function showHere(){ // 許可を求める画面は出さない。許可済みなら取り直し、それ以外は前回の位置
-    let pos=[here.lat,here.lon];
     try{
-      if((await navigator.permissions.query({name:"geolocation"})).state==="granted")
-        pos=await gpsNow(8000).then(q=>[q.coords.latitude,q.coords.longitude]);
+      if((await navigator.permissions.query({name:"geolocation"})).state==="granted"){
+        let first;const p=new Promise(r=>first=r);
+        const orig=cur;hereLoad().catch(()=>{}).finally(first);
+        while(cur===orig&&!(await Promise.race([p.then(()=>1),new Promise(r=>setTimeout(r,100))])));
+        return; // すぐ表示できたら戻る(正確な位置は裏で差し替え)
+      }
     }catch(e){}
-    await load(pos[0],pos[1],"現在地");
+    await load(here.lat,here.lon,"現在地");
   }
   async function go(t,dir){
     busy=true;
@@ -1455,7 +1482,7 @@ $("loc").addEventListener("click",()=>{
     navigator.permissions.query({name:"geolocation"}).then(r=>{
       if(r.state!=="granted")throw 0;
       msg("現在地を取得中…");
-      return gpsNow().then(p=>load(p.coords.latitude,p.coords.longitude,"現在地"));
+      return hereLoad();
     }).catch(()=>load(s.lat,s.lon,s.name));
   }
   else if(s)load(s.lat,s.lon,s.name);else load(35.6895,139.6917,"東京");
