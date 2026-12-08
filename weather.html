@@ -1148,7 +1148,11 @@ const stations=async q=>{
 };
 const PLACES=[ // 地名検索に出てこない極地
   {re:/南極|昭和基地|south\s*pole|antarctic/i,list:[{name:"南極点",lat:-90,lon:0},{name:"昭和基地(南極)",lat:-69.0,lon:39.58}]},
-  {re:/北極|north\s*pole|arctic/i,list:[{name:"北極点",lat:90,lon:0}]}
+  {re:/北極|north\s*pole|arctic/i,list:[{name:"北極点",lat:90,lon:0}]},
+  {re:{test:q=>/^バレタカ(ゾーン)?$/.test(q.normalize("NFKC").replace(/\s/g,"").replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)))}, // 隠し: ひらがな・カタカナ混じりでも「バレタカ」「バレタカゾーン」で学園前駅
+   list:[{name:"奈良県 学園前駅",lat:34.6950,lon:135.7475}]},
+  {re:{test:q=>/^ペチペチ(ゾーン)?$/.test(q.normalize("NFKC").replace(/\s/g,"").replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)))}, // 隠し: 「ペチペチ」「ペチペチゾーン」(ひらがな・カタカナ・半角カナ混じりでも)で尼ヶ辻駅
+   list:[{name:"奈良県 尼ヶ辻駅",lat:34.6716,lon:135.7867}]}
 ];
 // 住所は、番地や建物名まで入れて見つからないときは、少しずつ広い地域にして探し直す
 function addrTerms(q){
