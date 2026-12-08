@@ -128,6 +128,7 @@ input{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 .share{display:flex;gap:8px;margin-top:10px}
 .share button{flex:1;padding:10px 8px;font-size:.92rem}
 .share #line{background:#06c755;border-color:#06c755;font-weight:700}
+html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらないようにする */
 </style>
 </head>
 <body>
@@ -671,7 +672,7 @@ async function load(lat,lon,name){
   try{
     const res=await fetch(u);if(!res.ok)throw 0;
     const d=await res.json();d.latitude=lat;d.longitude=lon; /* 地図の印は予報の格子点ではなく、選んだ場所(駅など)の真上に置く */render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
-    if(name==="現在地")areaOf(lat,lon).then(area=>{here={area};try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
+    if(name==="現在地")areaOf(lat,lon).then(area=>{here={area,lat,lon};try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
   }catch(e){msg("天気を取得できませんでした。通信状況を確認して、もう一度お試しください。")}
 }
@@ -864,6 +865,88 @@ $("loc").addEventListener("click",()=>{
     ()=>msg("現在地を取得できませんでした。都市名で検索してください。"),
     {timeout:10000});
 });
+// スマホ: 画面を横にスライドすると、現在地 → 保存した地点の順に切り替える(指に合わせて動く。端では止まる)
+(function(){
+  const skip=".strip,.top,#rp,.cands,form"; // 横に動かす場所(時間ごとの予報・地点の一覧・地図など)は除く
+  const els=["now","pp","rp","dp","sp"].map($);
+  const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
+  let st=null,busy=false,timer2;
+  const move=(x,ms,ease)=>{
+    clearTimeout(timer2);
+    els.forEach(el=>{el.style.transition=ms?"transform "+ms+"ms "+ease:"none";el.style.transform=x?"translate3d("+x+"px,0,0)":"translate3d(0,0,0)"});
+    if(!x)timer2=setTimeout(()=>els.forEach(el=>{el.style.transition=el.style.transform=""}),ms);
+  };
+  const spring=()=>move(0,calm?0:380,"cubic-bezier(.2,.9,.3,1.18)"); // 少し行き過ぎて戻る
+  const hasHere=()=>!!(here&&here.lat!=null);
+  function target(dir){ // 次に表示する地点(null: その先はない)
+    if(!favs.length)return null;
+    const pages=(hasHere()?[null]:[]).concat(favs); // null は現在地
+    let i;
+    if(cur&&cur.name==="現在地")i=hasHere()?0:-1;
+    else{
+      const k=cur?favs.findIndex(p=>same(p,cur)||p.name===cur.name):-1;
+      if(k<0)return dir>0?{p:favs[0]}:hasHere()?{p:null}:null; // 保存していない地点を表示中
+      i=k+(hasHere()?1:0);
+    }
+    const j=i+dir;
+    return j>=0&&j<pages.length?{p:pages[j]}:null;
+  }
+  async function showHere(){ // 許可を求める画面は出さない。許可済みなら取り直し、それ以外は前回の位置
+    let pos=[here.lat,here.lon];
+    try{
+      if((await navigator.permissions.query({name:"geolocation"})).state==="granted")
+        pos=await new Promise((ok,ng)=>navigator.geolocation.getCurrentPosition(q=>ok([q.coords.latitude,q.coords.longitude]),ng,{timeout:4000,maximumAge:60000}));
+    }catch(e){}
+    await load(pos[0],pos[1],"現在地");
+  }
+  async function go(t,dir){
+    busy=true;
+    const w=innerWidth;
+    if(!calm){move(-dir*w,170,"ease-in");await wait(170)}
+    clearCands();
+    await Promise.race([t.p?load(t.p.lat,t.p.lon,t.p.name):showHere(),wait(6000)]);
+    if(!calm){move(dir*w,0);void document.body.offsetWidth} // 反対側から入ってくる
+    spring();
+    const f=$("favs"),btn=f.querySelector("[aria-current]");
+    if(btn)f.scrollTo({left:btn.offsetLeft-f.offsetLeft-(f.clientWidth-btn.offsetWidth)/2,behavior:"smooth"});
+    busy=false;
+  }
+  const main=document.querySelector("main");
+  main.addEventListener("touchstart",e=>{
+    const t=e.touches[0];
+    if(st&&st.lock){spring()}
+    st=!busy&&favs.length&&e.touches.length===1&&!e.target.closest(skip)&&t.clientX>20&&t.clientX<innerWidth-20 // 画面の端は「戻る」操作に残す
+      ?{x:t.clientX,y:t.clientY,lock:false,dx:0,v:0,px:t.clientX,pt:e.timeStamp}:null;
+  },{passive:true});
+  main.addEventListener("touchmove",e=>{
+    if(!st)return;
+    if(e.touches.length!==1){if(st.lock)spring();st=null;return}
+    const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(!st.lock){
+      if(Math.hypot(dx,dy)<10)return;
+      if(Math.abs(dx)<Math.abs(dy)*1.3||!e.cancelable){st=null;return} // 縦はページのスクロール
+      st.lock=true;
+    }
+    if(e.cancelable)e.preventDefault();
+    const dtm=e.timeStamp-st.pt;
+    if(dtm>0){st.v=(t.clientX-st.px)/dtm;st.px=t.clientX;st.pt=e.timeStamp} // 指の速さ
+    st.dx=dx;
+    move(target(dx<0?1:-1)?dx:dx*.25,0); // 端ではゴムのように重くなる
+  },{passive:false});
+  const release=e=>{
+    if(!st)return;
+    const s0=st;st=null;
+    if(!s0.lock)return;
+    const dir=s0.dx<0?1:-1,t=target(dir);
+    const v=e.timeStamp-s0.pt<100?s0.v:0; // 指を止めてから離したときは勢いなし
+    const flick=Math.abs(v)>.4&&v*s0.dx>0&&Math.abs(s0.dx)>30;
+    const far=Math.abs(s0.dx)>innerWidth*.3&&v*s0.dx>=0;
+    if(e.type==="touchend"&&t&&(flick||far))go(t,dir);else spring();
+  };
+  main.addEventListener("touchend",release,{passive:true});
+  main.addEventListener("touchcancel",release,{passive:true});
+})();
 (function init(){
   let s=null;try{s=JSON.parse(localStorage.getItem("wx"))}catch(e){}
   if(s)load(s.lat,s.lon,s.name);else load(35.6895,139.6917,"東京");
