@@ -81,6 +81,8 @@ button:hover{background:rgba(255,255,255,.26)}
 #msg{min-height:1.4em;color:var(--ink2);font-size:.9rem;margin:-18px 0 14px}
 .now{text-align:center;padding:8px 0 10px}
 .place{font-size:1.15rem;letter-spacing:.04em}
+.gst{transform:translate(-50%,-100%);white-space:nowrap;background:#fff;color:#1a3d8f;font-size:.82rem;font-weight:700;padding:3px 8px 3px 6px;border-radius:14px;border:2px solid #1a3d8f;box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none} /* 今いる駅 */
+.gst i{font-style:normal;margin-right:3px}
 .parea{font-size:.95rem;color:var(--ink2);margin-top:2px}.parea:empty{display:none} /* 現在地の下の場所名 */
 .temp{font-size:6.5rem;font-weight:200;line-height:1.05;margin:4px 0;font-variant-numeric:tabular-nums}
 .temp sup{font-size:2.4rem;font-weight:300;vertical-align:top;position:relative;top:.7rem}
@@ -984,6 +986,19 @@ function capital(name){
   const k=c.find(x=>Object.prototype.hasOwnProperty.call(CAPS,x));
   return k?CAPS[k]:null;
 }
+// 今いる駅を地図に表示(駅から300m以内にいるとき)
+let stMk=null;
+async function stationHere(lat,lon){
+  try{
+    const d=await jsonp("https://express.heartrails.com/api/json?method=getStations&x="+lon+"&y="+lat);
+    const st=((d.response&&d.response.station)||[])[0];
+    if(!st||!map||!cur||cur.name!=="現在地"||!same(cur,{lat,lon}))return;
+    const m=parseFloat(st.distance)*(/km/.test(st.distance)?1000:1);
+    if(!(m<=300))return;
+    if(stMk)map.removeLayer(stMk);
+    stMk=L.marker([+st.y,+st.x],{interactive:false,zIndexOffset:1000,icon:L.divIcon({className:"",iconSize:null,html:'<div class="gst"><i>🚉</i>'+esc(st.name)+'駅</div>'})}).addTo(map);
+  }catch(e){}
+}
 async function load(lat,lon,name){
   const kv=stay;stay=false;
   const cp=kv?null:capital(name);if(cp){lat=cp[0];lon=cp[1]}
@@ -996,6 +1011,7 @@ async function load(lat,lon,name){
   try{
     const res=await fetch(u);if(!res.ok)throw 0;
     const d=await res.json();d.latitude=lat;d.longitude=lon; /* 地図の印は予報の格子点ではなく、選んだ場所(駅など)の真上に置く */render(d,name,kv);msg("");cur={lat,lon,name};drawFavs();
+    if(stMk&&map){map.removeLayer(stMk);stMk=null}
     if(name==="現在地")areaOf(lat,lon).then(area=>{here={area,lat,lon};if(cur&&cur.name==="現在地")$("parea").textContent=area||"";try{localStorage.setItem("wxhere",JSON.stringify(here))}catch(e){}drawFavs()});
     try{localStorage.setItem("wx",JSON.stringify({lat,lon,name}))}catch(e){}
     try{localStorage.setItem("wxlast",JSON.stringify({lat,lon,name,at:Date.now(),d}))}catch(e){} // 次回すぐ表示する用
@@ -1290,13 +1306,20 @@ async function search(q){
 }
 $("q").addEventListener("input",suggest);
 $("f").addEventListener("submit",e=>{e.preventDefault();const q=$("q").value.trim();if(q){$("q").blur();search(q)}});
+// 今いる場所をGPSで取得(前に取った位置は使わず、毎回取り直す)。精度の高い位置を優先し、取れなければ端末の位置で代用
+function gpsNow(ms){
+  return new Promise((ok,ng)=>{
+    if(!navigator.geolocation){ng();return}
+    navigator.geolocation.getCurrentPosition(p=>ok(p),()=>{
+      navigator.geolocation.getCurrentPosition(ok,ng,{enableHighAccuracy:false,maximumAge:0,timeout:ms||15000});
+    },{enableHighAccuracy:true,maximumAge:0,timeout:ms||15000});
+  });
+}
 $("loc").addEventListener("click",()=>{
   if(!navigator.geolocation){msg("この環境では現在地を使えません。都市名で検索してください。");return}
   msg("現在地を取得中…");
-  navigator.geolocation.getCurrentPosition(
-    p=>load(p.coords.latitude,p.coords.longitude,"現在地"),
-    ()=>msg("現在地を取得できませんでした。都市名で検索してください。"),
-    {timeout:10000});
+  gpsNow().then(p=>load(p.coords.latitude,p.coords.longitude,"現在地"),
+    ()=>msg("現在地を取得できませんでした。位置情報(GPS)をオンにして、もう一度お試しください。"));
 });
 // スマホ: 画面を横にスライドすると、現在地 → 保存した地点の順に切り替える(指に合わせて動く。端では止まる)
 (function(){
@@ -1329,7 +1352,7 @@ $("loc").addEventListener("click",()=>{
     let pos=[here.lat,here.lon];
     try{
       if((await navigator.permissions.query({name:"geolocation"})).state==="granted")
-        pos=await new Promise((ok,ng)=>navigator.geolocation.getCurrentPosition(q=>ok([q.coords.latitude,q.coords.longitude]),ng,{timeout:4000,maximumAge:60000}));
+        pos=await gpsNow(8000).then(q=>[q.coords.latitude,q.coords.longitude]);
     }catch(e){}
     await load(pos[0],pos[1],"現在地");
   }
@@ -1385,7 +1408,14 @@ $("loc").addEventListener("click",()=>{
   // 前回の天気があれば先に表示(6時間以内)。そのあと最新の天気に差し替える
   try{const c=JSON.parse(localStorage.getItem("wxlast"));
     if(s&&c&&c.d&&c.name===s.name&&Date.now()-c.at<216e5){render(c.d,c.name,false);cur={lat:c.lat,lon:c.lon,name:c.name};drawFavs()}}catch(e){}
-  if(s)load(s.lat,s.lon,s.name);else load(35.6895,139.6917,"東京");
+  if(s&&s.name==="現在地"&&navigator.permissions&&navigator.geolocation){ // 前回が現在地なら、今いる場所で表示し直す
+    navigator.permissions.query({name:"geolocation"}).then(r=>{
+      if(r.state!=="granted")throw 0;
+      msg("現在地を取得中…");
+      return gpsNow().then(p=>load(p.coords.latitude,p.coords.longitude,"現在地"));
+    }).catch(()=>load(s.lat,s.lon,s.name));
+  }
+  else if(s)load(s.lat,s.lon,s.name);else load(35.6895,139.6917,"東京");
 })();
 </script>
 </body>
