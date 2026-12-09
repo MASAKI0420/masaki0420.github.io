@@ -1,0 +1,6 @@
+{
+  "name": "TJA2EXE Studio",
+  "description": "https://masaki0420.github.io/TJAplayer.html をはじめとするWebサイトをWindows用.exeアプリとしてパッケージ化・ビルドする開発スタジオ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
