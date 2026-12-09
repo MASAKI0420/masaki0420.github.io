@@ -14,6 +14,7 @@ if(location.protocol==="http:"&&!/^(localhost|127\.|\[::1\]|192\.168\.|10\.)/.te
 <link rel="preconnect" href="https://www.jma.go.jp" crossorigin>
 <link rel="preconnect" href="https://msearch.gsi.go.jp" crossorigin>
 <link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin>
+<link rel="preconnect" href="https://photon.komoot.io" crossorigin>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 #map{height:min(62vh,460px);border-radius:12px;overflow:hidden;background:#dfe6ee}
@@ -169,7 +170,7 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
 <main>
   <nav class="top" aria-label="保存した地点"><div class="tabs"><div class="favs" id="favs"></div><button type="button" id="add" aria-label="地点を追加">+</button></div></nav>
   <form id="f">
-    <input id="q" type="search" placeholder="地名・住所・駅名で検索" aria-label="都市名" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <input id="q" type="search" placeholder="地名・住所・駅名・建物・学校で検索" aria-label="都市名" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <button type="submit">検索</button>
     <button type="button" id="loc" aria-label="現在地を使う">現在地</button>
     <div class="cands" id="cands" role="listbox" aria-label="予測変換"></div>
@@ -1149,6 +1150,21 @@ const geo=async q=>{
     return{name:n,lat:p.latitude,lon:p.longitude};
   });
 };
+// 建物・学校・施設名(OpenStreetMapのPhoton)。今見ている場所の近くを優先
+const poi=async q=>{
+  if(q.length<2)return[];
+  let u="https://photon.komoot.io/api/?limit=8&q="+encodeURIComponent(q);
+  if(cur)u+="&lat="+cur.lat.toFixed(3)+"&lon="+cur.lon.toFixed(3);
+  const r=await fetch(u);
+  if(!r.ok)throw 0;
+  const d=await r.json();
+  return (d.features||[]).filter(f=>f.properties&&f.properties.name).map(f=>{
+    const t=f.properties,jp=t.countrycode==="JP";
+    const n=[jp?"":t.country,t.state,t.city||t.county,t.name].filter((x,i,a)=>x&&a.indexOf(x)===i).join(" ");
+    return{name:n,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]};
+  });
+};
+const FAC=/学校|学園|高校|中学|小学|大学|高専|幼稚園|保育園|こども園|病院|医院|クリニック|ビル|タワー|ホール|会館|公園|城|寺|神社|大社|ドーム|スタジアム|球場|競技場|モール|イオン|ショッピング|センター|ホテル|旅館|館|店|役所|役場|庁|空港|港|大橋|橋|遊園地|ランド|動物園|水族館|博物館|美術館|図書館|体育館|教会|工場|団地|マンション|ハイツ|荘|コーポ|レジデンス/; // 施設名らしい言葉
 // 日本の駅(HeartRails Express)。同じ駅が路線ごとに返るので1つにまとめる
 let stn=0;
 const jsonp=url=>new Promise((ok,ng)=>{
@@ -1224,17 +1240,18 @@ async function lookupOne(q){ // 地名・住所・郵便番号・駅名から候
       if(z.results&&z.results[0]){const r=z.results[0];term=r.address1+r.address2+r.address3}
     }catch(e){}
   }
-  const [a,b,c]=await Promise.allSettled([gsi(term),geo(term),stations(term)]);
+  const [a,b,c,e]=await Promise.allSettled([gsi(term),geo(term),stations(term),poi(term)]);
   const seen=new Set(),list=[];
   const key=p=>p.lat.toFixed(2)+","+p.lon.toFixed(2);
   const pre=PLACES.filter(p=>p.re.test(q)).flatMap(p=>p.list);
   const sts=c.status==="fulfilled"?c.value:[];
-  const others=[...pre,...(a.status==="fulfilled"?a.value:[]),...(b.status==="fulfilled"?b.value:[])];
+  const va=a.status==="fulfilled"?a.value:[],vb=b.status==="fulfilled"?b.value:[],ve=e.status==="fulfilled"?e.value:[];
+  const others=FAC.test(term)?[...pre,...ve,...va,...vb]:[...pre,...va,...vb,...ve]; // 建物・学校名らしければ施設を先に
   const add=p=>{if(!seen.has(key(p))){seen.add(key(p));list.push(p)}};
   const addSt=()=>sts.forEach(p=>{list.push(p);seen.add(key(p))}); // 駅は近くに別の候補があっても省かない
   if(/駅$/.test(term)){addSt();others.forEach(add)} // 「〇〇駅」は駅を先に表示
   else{others.forEach(add);addSt()}
-  return{list,failed:[a,b,c].every(x=>x.status==="rejected")};
+  return{list,failed:[a,b,c,e].every(x=>x.status==="rejected")};
 }
 let sq=0,st,hi=-1;
 const sCache=new Map(); // 同じ文字は通信しない
@@ -1269,17 +1286,17 @@ function suggest(){ // 入力中の候補表示(すぐ出し、届いた順に�
       let list;
       if(/^\d{3}-?\d{4}$/.test(q))list=(await lookup(q)).list;
       else{
-        const pre=PLACES.filter(p=>p.re.test(q)).flatMap(p=>p.list),got={a:[],b:[],c:[]};
+        const pre=PLACES.filter(p=>p.re.test(q)).flatMap(p=>p.list),got={a:[],b:[],c:[],d:[]};
         const key=p=>p.lat.toFixed(2)+","+p.lon.toFixed(2);
         const build=()=>{ // 検索と同じ並べ方
           const seen=new Set(),out=[],add=p=>{if(!seen.has(key(p))){seen.add(key(p));out.push(p)}};
-          const others=[...pre,...got.a,...got.b],addSt=()=>got.c.forEach(p=>{out.push(p);seen.add(key(p))});
+          const others=FAC.test(q)?[...pre,...got.d,...got.a,...got.b]:[...pre,...got.a,...got.b,...got.d],addSt=()=>got.c.forEach(p=>{out.push(p);seen.add(key(p))});
           if(/駅$/.test(q)){addSt();others.forEach(add)}else{others.forEach(add);addSt()}
           return out;
         };
-        let left=3;
+        let left=4;
         const step=(k,p)=>p.then(v=>{got[k]=v}).catch(()=>{}).finally(()=>{left--;if(my===sq)drawCands(q,merge(build()),left>0)});
-        await Promise.all([step("a",gsi(q)),step("b",geo(q)),step("c",stations(q))]);
+        await Promise.all([step("a",gsi(q)),step("b",geo(q)),step("c",stations(q)),step("d",poi(q))]);
         list=build();
         if(!list.length)list=(await lookup(q)).list; // 見つからないときは表記を変えて探す
       }
