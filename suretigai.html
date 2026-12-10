@@ -19,9 +19,9 @@ nav button{flex:1;padding:8px 2px;font-size:13px}
 nav button.on,.go{background:var(--accent);border-color:var(--accent);color:#fff}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 section{background:var(--card);border-radius:20px;padding:14px;border:3px solid var(--line)}
-#plaza{position:relative;height:190px;border-radius:20px;overflow:hidden;background:linear-gradient(var(--sky) 45%,var(--ground) 45%);border:3px solid var(--line)}
-.walker{position:absolute;width:64px;text-align:center;font-size:11px;font-weight:800;transition:left 2s linear,top 2s linear}
-.walker svg{width:56px;animation:hop .5s infinite alternate}
+#plaza{display:flex;align-items:flex-end;gap:4px;padding:0 8px 14px;height:160px;border-radius:20px;overflow-x:auto;background:linear-gradient(var(--sky) 45%,var(--ground) 45%);border:3px solid var(--line)}
+.walker{flex:none;width:60px;text-align:center;font-size:11px;font-weight:800;white-space:nowrap}
+.walker svg{width:56px}
 @keyframes hop{to{transform:translateY(-4px)}}
 @media(prefers-reduced-motion:reduce){.walker svg{animation:none}.walker{transition:none}}
 .row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:2px dashed var(--line)}
@@ -201,8 +201,7 @@ async function toggleCarry(){
 function walk(){
  const box=$('#plaza'),list=[S.me,...Object.values(S.met).sort((a,b)=>b.at-a.at).slice(0,8)].filter(Boolean);
  const key=JSON.stringify(list.map(p=>[p.id,p.name,p.color,p.hat,p.face]));
- if(box.dataset.k!==key){box.dataset.k=key;box.innerHTML=list.map(p=>`<div class="walker" style="left:${Math.random()*80}%;top:${30+Math.random()*60}px">${chara(p)}<br>${esc(p.name)}</div>`).join('')}
- else for(const w of box.children){w.style.left=Math.random()*80+'%';w.style.top=30+Math.random()*60+'px'}
+ if(box.dataset.k!==key){box.dataset.k=key;box.innerHTML=list.map(p=>`<div class="walker">${chara(p)}<br>${esc(p.name)}</div>`).join('')}
 }
 (async()=>{
  let canLoad=true;
