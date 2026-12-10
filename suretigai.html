@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>すれちがい広場</title>
+<meta name="claude:search" content="自分のキャラを作り、ページを訪れた人と出会ってカードやひとことを受け取る広場。出会うたびにパズルのピースが集まる、すれ違い通信風のサイト。">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--sky:#cdeefa;--ground:#9fd46a;--card:#fff;--ink:#23405a;--accent:#ff8a1f;--line:#b9d3e0;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--sky:#142840;--ground:#31572f;--card:#203449;--ink:#eaf4ff;--line:#41607a;color-scheme:dark}}
+:root[data-theme=dark]{--sky:#142840;--ground:#31572f;--card:#203449;--ink:#eaf4ff;--line:#41607a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sky);color:var(--ink);font:500 15px/1.6 "M PLUS Rounded 1c",sans-serif}
+main{max-width:520px;margin:auto;padding:14px}
+h1{font-size:24px;margin:4px 0}h2{font-size:17px;margin:0 0 8px}
+nav{display:flex;gap:6px;margin:10px 0}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:8px 10px}
+button{cursor:pointer;font-weight:800}
+nav button{flex:1;padding:8px 2px;font-size:13px}
+nav button.on,.go{background:var(--accent);border-color:var(--accent);color:#fff}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+section{background:var(--card);border-radius:20px;padding:14px;border:3px solid var(--line)}
+#plaza{position:relative;height:190px;border-radius:20px;overflow:hidden;background:linear-gradient(var(--sky) 45%,var(--ground) 45%);border:3px solid var(--line)}
+.walker{position:absolute;width:64px;text-align:center;font-size:11px;font-weight:800;transition:left 2s linear,top 2s linear}
+.walker svg{width:56px;animation:hop .5s infinite alternate}
+@keyframes hop{to{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.walker svg{animation:none}.walker{transition:none}}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:2px dashed var(--line)}
+.row svg{width:56px;flex:none}.row p{margin:0;overflow-wrap:anywhere}
+label{display:block;margin:8px 0}label input,label select{width:100%}
+#pz{display:grid;grid-template-columns:repeat(4,1fr);aspect-ratio:4/3;background-size:100% 100%;border-radius:12px;overflow:hidden}
+#pz div{background:var(--line);border:1px solid var(--card)}#pz div.got{background:none;border:0}
+small{opacity:.8}
+.new{display:inline-block;background:var(--accent);color:#fff;border-radius:99px;padding:0 10px;font-weight:800}
+#map{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#map div{border:2px solid var(--line);border-radius:8px;text-align:center;font-size:12px;padding:4px 0}#map div.got{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:800}
+#carry.on{border-color:#3ddc55;box-shadow:0 0 0 3px #3ddc55}#carry.hit{animation:led .6s infinite alternate}@keyframes led{to{background:#3ddc55;color:#10300f}}
+@media(prefers-reduced-motion:reduce){#carry.hit{animation:none;background:#3ddc55;color:#10300f}}
+</style></head><body><main>
+<h1>すれちがい広場</h1>
+<small id="mode">つなぎ中…</small>
+<div id="plaza" aria-label="出会った人が歩く広場"></div>
+<button id="carry" style="width:100%;margin-top:8px" aria-pressed="false">👜 持ち歩きモードを始める</button>
+<small id="carrymsg" aria-live="polite"></small>
+<nav id="nav"></nav>
+<section id="view" aria-live="polite"></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const COL=['#ff6b6b','#ffa41f','#f4cf2c','#4fbf67','#3aa7e8','#8c6ee8','#f27ac0'];
+const HAT=['なし','ぼうし','リボン','アンテナ','かんむり'],FACE=['にこにこ','きょとん','ウインク','ぐっすり'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const n=(v,a)=>(Math.abs(v|0))%a.length;
+function chara(p){
+ const f=['<circle cx="22" cy="32" r="3"/><circle cx="42" cy="32" r="3"/><path d="M25 40q7 7 14 0"/>','<circle cx="22" cy="32" r="4"/><circle cx="42" cy="32" r="4"/><circle cx="32" cy="42" r="3"/>','<circle cx="22" cy="32" r="3"/><path d="M38 32h9M25 40q7 7 14 0"/>','<path d="M18 32q4 4 8 0M38 32q4 4 8 0M29 42h6"/>'][n(p.face,FACE)];
+ const h=['','<path d="M16 17q16-20 32 0h8v4H16z" fill="#23405a"/>','<path d="M32 12L18 4v16zM32 12l14-8v16z" fill="#e8467c"/>','<path d="M32 14V3" stroke="#23405a" stroke-width="3"/><circle cx="32" cy="4" r="4" fill="#ff8a1f"/>','<path d="M20 17V4l7 7 5-9 5 9 7-7v13z" fill="#ffd23f"/>'][n(p.hat,HAT)];
+ return `<svg viewBox="0 0 64 70" aria-hidden="true"><ellipse cx="22" cy="65" rx="8" ry="4" fill="#23405a"/><ellipse cx="42" cy="65" rx="8" ry="4" fill="#23405a"/><rect x="8" y="12" width="48" height="52" rx="23" fill="${COL[n(p.color,COL)]}"/><g fill="#23405a" stroke="#23405a" stroke-width="2" stroke-linecap="round">${f}</g>${h}</svg>`;
+}
+const PREF='北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
+const prefs=()=>S.pref||(S.pref=Object.values(S.met).reduce((a,p)=>{if(PREF.includes(p.from))a[p.from]=(a[p.from]||0)+(p.count|0);return a},{}));
+const DEMO=[['ハル','北海道','雪まつり行きたい！',4,1,0],['そら','大阪府','たこ焼きは正義',1,0,2],['ミント','福岡県','よろしくね〜',3,3,2],['レン','宮城県','ゲーム仲間ぼしゅう中',5,4,1]].map((a,i)=>({id:'demo'+i,name:a[0]+'（見本）',from:a[1],msg:a[2],color:a[3],hat:a[4],face:a[5],t:1}));
+const LOC={station:'🚉 駅',town:'⛲ 町の広場',beach:'🏖️ ビーチ',library:'📚 図書館',arcade:'🕹️ ゲーセン',alley:'🌙 路地裏'};
+const HOUR=36e5,left=()=>Math.max(0,(S.since||0)+10*HOUR-Date.now());
+async function enter(k){
+ if(left()||k===S.loc||!Object.hasOwn(LOC,k))return;
+ const now=Date.now(),m={...S.me,t:now,at:{...S.me.at,[k]:now}};
+ if(db){try{await db.doc('cards/'+uid).set(m)}catch(e){alertMsg('入れませんでした。もう一度ためしてください');return}}
+ S.me=m;S.loc=k;S.since=now;await save();check();render();
+}
+function places(){
+ if(left()){const min=Math.ceil(left()/6e4);return `<h2>${LOC[S.loc]}に滞在中</h2><p><small>移動できるまで あと${Math.floor(min/60)}時間${min%60}分</small></p>`}
+ return `<h2>どこへ出かける？</h2><p><small>一度入ると10時間は移動できません。同じ場所には続けて入れません。</small></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">${Object.entries(LOC).map(([k,v])=>`<button data-loc="${k}"${k==S.loc?' disabled style="opacity:.4"':''}>${v}</button>`).join('')}</div>`;
+}
+let db=null,uid=null,tab='gate',busy=false,loadErr=false;
+let S={me:null,met:{},gate:[]},others=[];
+const local=()=>{try{localStorage.setItem('sure',JSON.stringify(S))}catch(e){}};
+async function save(){
+ if(!db){local();return}
+ try{await db.doc(`data/users/${uid}/save`).set({json:JSON.stringify(S)})}catch(e){alertMsg('保存できませんでした')}
+}
+const alertMsg=m=>$('#mode').textContent=m;
+async function meet(){
+ const pr=prefs();
+ for(const o of S.gate){if(PREF.includes(o.from))pr[o.from]=(pr[o.from]||0)+1;const c=(S.met[o.id]?.count||0)+1;S.met[o.id]={...o,count:c,at:Date.now()}}
+ S.gate=[];tab='list';render();await save();
+}
+const person=(p,extra='')=>`<div class="row">${chara(p)}<p><b>${esc(p.name)}</b>（${esc(p.from)}）<br>「${esc(p.msg)}」${extra}<br><button data-block="${esc(p.id)}" style="font-size:11px;padding:2px 8px">この人を非表示</button></p></div>`;
+const opts=(a,v)=>a.map((x,i)=>`<option value="${i}"${i==v?' selected':''}>${x}</option>`).join('');
+function render(){
+ const tabs={gate:'広場の門',list:'出会った人',map:'全国',puzzle:'ピース',me:'じぶん'};
+ if(!S.me)tab='me';
+ $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-t="${k}" class="${k==tab?'on':''}">${v}${k=='gate'&&S.gate.length?' '+S.gate.length:''}</button>`).join('');
+ const met=Object.values(S.met).sort((a,b)=>b.at-a.at),v=$('#view');
+ if(tab=='gate'){
+  v.innerHTML=places()+(S.gate.length?`<h2>${S.gate.length}人が遊びに来ました！</h2>${S.gate.map((seen=>p=>person(p,PREF.includes(p.from)&&!seen.has(p.from)&&seen.add(p.from)?'<br><span class="new">🎉 初めての地域！</span>':''))(new Set(Object.keys(prefs())))).join('')}<p><button class="go" id="meet">みんなを広場にむかえる</button></p>`
+  :`<h2>いまは誰もいません</h2><p>${loadErr?'読み込みに失敗しました。もう一度さがしてください。':'同じ時間に同じ場所にいる人とすれちがえます。'}</p>${S.loc?'<button class="go" id="find">受信する</button>':''}`);
+ }else if(tab=='list'){
+  v.innerHTML=`<h2>これまでに ${met.length}人</h2>`+(met.map(p=>person(p,`<br><small>すれちがい ${p.count|0}回</small>`)).join('')||'<p>門でお客さんをむかえると、ここに並びます。</p>');
+ }else if(tab=='map'){
+  const pr=prefs();
+  v.innerHTML=`<h2>すれちがった地域 ${PREF.filter(p=>pr[p]).length}/47</h2><div id="map">${PREF.map(p=>`<div class="${pr[p]?'got':''}">${p}${pr[p]?`<br>${pr[p]|0}回`:''}</div>`).join('')}</div>`;
+ }else if(tab=='puzzle'){
+  const got=Math.min(12,met.reduce((s,p)=>s+(p.count|0),0));
+  const art="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'><rect width='400' height='300' fill='#2b3a72'/><circle cx='310' cy='70' r='40' fill='#ffe27a'/><path d='M0 300L130 100L260 300z' fill='#5fb59b'/><path d='M130 300L280 130L400 300z' fill='#3f8f86'/><path d='M0 250q200-40 400 0v50H0z' fill='#9fd46a'/><g fill='#fff'><circle cx='50' cy='50' r='4'/><circle cx='180' cy='40' r='3'/><circle cx='230' cy='90' r='4'/></g></svg>";
+  v.innerHTML=`<h2>星見山のパズル ${got}/12</h2><div id="pz">${Array.from({length:12},(_,i)=>`<div class="${(i*5)%12<got?'got':''}"></div>`).join('')}</div><p><small>1回すれちがうごとに1ピース増えます。</small></p>`;
+  $('#pz').style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(art)}")`;
+ }else{
+  const m=S.me||{name:'',from:'',msg:'よろしくね！',color:4,hat:0,face:0};
+  v.innerHTML=`<h2>じぶんのカード</h2><div id="prev" style="width:90px;margin:auto">${chara(m)}</div>
+  <label>なまえ<input id="name" maxlength="10" value="${esc(m.name)}"></label>
+  <label>都道府県<select id="from"><option value="">えらんでください</option>${PREF.map(p=>`<option${p==m.from?' selected':''}>${p}</option>`).join('')}</select></label>
+  <label>ひとこと<input id="msg" maxlength="30" value="${esc(m.msg)}"></label>
+  <label>色<select id="color">${opts(['赤','オレンジ','黄','緑','青','紫','ピンク'],m.color)}</select></label>
+  <label>かぶりもの<select id="hat">${opts(HAT,m.hat)}</select></label>
+  <label>表情<select id="face">${opts(FACE,m.face)}</select></label>
+  <button class="go" id="ok">このカードで出かける</button> <small id="err">本名や住所は書かないでください。</small>`;
+ }
+}
+const form=()=>({name:$('#name').value.trim(),from:$('#from').value,msg:$('#msg').value.trim(),color:+$('#color').value,hat:+$('#hat').value,face:+$('#face').value});
+document.addEventListener('change',e=>{if(e.target.tagName=='SELECT')$('#prev').innerHTML=chara(form())});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.block){const k=b.dataset.block;S.block={...S.block,[k]:1};delete S.met[k];S.gate=S.gate.filter(g=>g.id!==k);render();save();return}
+ if(b.id=='carry'){toggleCarry();return}
+ if(b.id=='meet')$('#carry').classList.remove('hit');
+ if(b.dataset.loc)enter(b.dataset.loc);
+ else if(b.dataset.t){tab=b.dataset.t;render()}
+ else if(b.id=='meet')meet();
+ else if(b.id=='find')check();
+ else if(b.id=='ok'){
+  const m=form();if(!m.name){$('#err').textContent='なまえを入れてください';return}
+  if(!PREF.includes(m.from)){$('#err').textContent='都道府県をえらんでください';return}
+  m.id=S.me?.id||'p'+Math.random().toString(36).slice(2,14);m.t=Date.now();m.at=S.me?.at||{};m.wFrom=S.me?.wFrom||0;m.wTo=S.me?.wTo||0;
+  if(db){try{await db.doc('cards/'+uid).set(m)}catch(x){$('#err').textContent='カードを公開できませんでした';return}}
+  S.me=m;tab='gate';await save();check();
+ }
+});
+let carrying=null;
+const CARRY=12*HOUR;
+async function mark(from,to){
+ S.me={...S.me,wFrom:from,wTo:to};
+ if(db)await db.doc('cards/'+uid).set(S.me);
+}
+function carryUI(){
+ const b=$('#carry'),on=!!S.carry;
+ clearInterval(carrying);carrying=on?setInterval(pass,3e4):null;
+ b.className=on?'on':'';b.setAttribute('aria-pressed',on);
+ b.textContent=on?'🟢 持ち歩き中（タップで終了）':'👜 持ち歩きモードを始める';
+ $('#carrymsg').textContent=on?'持ち歩き中。画面を開いたままにしてください':'';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pass()});
+const rooms={};
+const num=v=>Math.abs(v|0)%1000;
+function receive(d){
+ if(!d||typeof d.id!='string'||!/^p[a-z0-9]{6,30}$/.test(d.id)||typeof d.name!='string'||!d.name.trim()||!PREF.includes(d.from))return;
+ const o={id:d.id,name:d.name.slice(0,10),from:d.from,msg:String(d.msg??'').slice(0,30),color:num(d.color),hat:num(d.hat),face:num(d.face),t:Date.now()};
+ if(o.id===S.me?.id||S.block?.[o.id]||S.gate.length>=100||S.gate.some(g=>g.id===o.id)||Date.now()-(S.met[o.id]?.at||0)<8*HOUR)return;
+ S.gate.push(o);try{navigator.vibrate?.([200,100,200])}catch(e){}
+ if(S.carry)$('#carry').classList.add('hit');
+ save();if(tab=='gate')render();else if(tab!='me')render();
+}
+const ROOT='surechigai-hiroba-v1/';
+let client=null;
+const send=(k,hello)=>{if(client?.connected&&S.me)client.publish(ROOT+k,JSON.stringify({hello,card:S.me}))};
+function connect(){
+ if(client||!window.mqtt)return;
+ client=mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+ client.on('connect',()=>{alertMsg('接続中：同じ時間に開いている人とすれちがえます');for(const k in rooms)delete rooms[k];sync()});
+ client.on('error',()=>alertMsg('接続できません。通信環境を確認してください'));
+ client.on('offline',()=>alertMsg('接続が切れました。再接続しています…'));
+ client.on('message',(topic,buf)=>{
+  if(buf.length>1000)return;
+  try{const d=JSON.parse(buf.toString()),k=topic.slice(ROOT.length);
+   if(!rooms[k]||d.card?.id===S.me?.id)return;
+   receive(d.card);if(d.hello)send(k,false);}catch(e){}
+ });
+}
+async function sync(){
+ if(!S.me?.id)return;
+ if(!window.mqtt){alertMsg('通信ライブラリを読み込めません。ページを開き直してください');return}
+ connect();if(!client.connected)return;
+ const want=[S.loc&&'loc-'+S.loc,S.carry&&'carry'].filter(Boolean);
+ for(const k in rooms)if(!want.includes(k)){client.unsubscribe(ROOT+k);delete rooms[k]}
+ for(const k of want){
+  if(rooms[k])send(k,true);
+  else{rooms[k]=1;client.subscribe(ROOT+k,e=>{if(e)delete rooms[k];else send(k,true)})}
+ }
+}
+const check=()=>sync();
+async function pass(){
+ if(S.carry&&Date.now()>S.carry+CARRY){S.carry=0;await save();carryUI()}
+ sync();
+}
+async function toggleCarry(){
+ if(!S.me){$('#carrymsg').textContent='先に「じぶん」でカードを作ってください';return}
+ try{
+  if(S.carry){await pass();if(S.carry){await mark(S.me.wFrom,Date.now());S.carry=0;}}
+  else{const now=Date.now();await mark(now,now+CARRY);S.carry=now;}
+  await save();carryUI();sync();
+ }catch(e){$('#carrymsg').textContent='切り替えられませんでした。もう一度ためしてください'}
+}
+function walk(){
+ const box=$('#plaza'),list=[S.me,...Object.values(S.met).sort((a,b)=>b.at-a.at).slice(0,8)].filter(Boolean);
+ const key=JSON.stringify(list.map(p=>[p.id,p.name,p.color,p.hat,p.face]));
+ if(box.dataset.k!==key){box.dataset.k=key;box.innerHTML=list.map(p=>`<div class="walker" style="left:${Math.random()*80}%;top:${30+Math.random()*60}px">${chara(p)}<br>${esc(p.name)}</div>`).join('')}
+ else for(const w of box.children){w.style.left=Math.random()*80+'%';w.style.top=30+Math.random()*60+'px'}
+}
+(async()=>{
+ let canLoad=true;
+ try{
+  if(window.claude?.use){
+   const d=await claude.use('db'),u=await claude.use('user'),id=u&&await u.id();
+   if(d&&id){db=d;uid=id}
+  }
+  if(db){const s=await db.doc(`data/users/${uid}/save`).get();if(s.exists)S=JSON.parse(s.data().json)}
+  else{try{S=JSON.parse(localStorage.getItem('sure'))||S}catch(e){}}
+ }catch(e){canLoad=false}
+ if(!canLoad){alertMsg('読み込みに失敗しました。ページを開き直してください。');return}
+ alertMsg('行き先を選ぶと接続します');
+ render();walk();setInterval(walk,2500);carryUI();pass();check();setInterval(check,3e5);
+})();
+</script></body></html>
