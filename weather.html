@@ -1059,7 +1059,8 @@ function openLine(){
   if(!mobile){window.open("https://line.me/R/share?text="+enc,"_blank","noopener");return}
   // スマホ・アプリ(APK): LINE公式ページ(「LINEアプリを開いて続行して下さい」)を経由せず、アプリを直接開く
   const android=/Android/i.test(navigator.userAgent);
-  const go=android?"intent://msg/text/"+enc+"#Intent;scheme=line;package=jp.naver.line.android;end":"line://msg/text/"+enc;
+  // Android: 共有メニューで「LINE」を選んだときと同じ「送信先を選択」画面を、LINEに直接出す
+  const go=android?"intent:#Intent;action=android.intent.action.SEND;type=text/plain;package=jp.naver.line.android;S.android.intent.extra.TEXT="+enc+";end":"line://msg/text/"+enc;
   let left=false;const onHide=()=>{if(document.hidden)left=true};
   document.addEventListener("visibilitychange",onHide);
   location.href=go;
