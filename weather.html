@@ -1053,7 +1053,26 @@ function shareText(){
   const url=pc?"\nhttps://masaki0420.github.io/weather.html":/^https?:$/.test(location.protocol)?"\n"+location.href:"";
   return "【"+place+"の天気】\n"+shareInfo+url;
 }
-function openLine(){window.open("https://line.me/R/share?text="+encodeURIComponent(shareText()),"_blank","noopener")}
+function openLine(){
+  const text=shareText(),enc=encodeURIComponent(text);
+  const mobile=matchMedia("(pointer:coarse)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if(!mobile){window.open("https://line.me/R/share?text="+enc,"_blank","noopener");return}
+  // スマホ・アプリ(APK): LINE公式ページ(「LINEアプリを開いて続行して下さい」)を経由せず、アプリを直接開く
+  const android=/Android/i.test(navigator.userAgent);
+  const go=android?"intent://msg/text/"+enc+"#Intent;scheme=line;package=jp.naver.line.android;end":"line://msg/text/"+enc;
+  let left=false;const onHide=()=>{if(document.hidden)left=true};
+  document.addEventListener("visibilitychange",onHide);
+  location.href=go;
+  // アプリが開かなかった(WebViewが外部アプリ起動を許可していない等)ときは、共有メニュー→コピーで代替
+  setTimeout(async()=>{
+    document.removeEventListener("visibilitychange",onHide);
+    if(left||document.hidden)return;
+    if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name==="AbortError")return}}
+    const btn=$("line");
+    if(await copyText(text)){btn.textContent="コピーしました(LINEに貼り付け)";clearTimeout(copied);copied=setTimeout(()=>btn.textContent="LINEで送る",2500)}
+    else prompt("この文章をコピーしてください",text.replace(/\n/g," "));
+  },1500);
+}
 $("line").addEventListener("click",openLine);
 async function copyText(text){
   try{await navigator.clipboard.writeText(text);return true}catch(e){}
