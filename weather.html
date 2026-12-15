@@ -174,7 +174,6 @@ html,body{overflow-x:clip} /* 横スライド中に画面が横へ広がらな�
   <form id="f">
     <input id="q" type="search" placeholder="地名・住所・駅名・建物・学校で検索" aria-label="都市名" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <button type="submit">検索</button>
-    <button type="button" id="loc" aria-label="現在地を使う">現在地</button>
     <div class="cands" id="cands" role="listbox" aria-label="予測変換"></div>
   </form>
   <p id="msg" role="status"></p>
@@ -977,7 +976,7 @@ function tab(main,sub,on,click,del){
 const saved=()=>cur?favs.findIndex(p=>same(p,cur)):-1;
 function drawFavs(){
   const x=$("favs").scrollLeft;$("favs").innerHTML="";
-  tab("➤ 現在地","",cur&&cur.name==="現在地",()=>{clearCands();$("loc").click()});
+  tab("➤ 現在地","",cur&&cur.name==="現在地",()=>{clearCands();useHere()});
   favs.forEach(p=>{const m=short(p.name);tab(m,p.sub&&!p.sub.includes(m)?p.sub:"",cur&&cur.name!=="現在地"&&same(p,cur),()=>{clearCands();load(p.lat,p.lon,p.name)},()=>remove(p))});
   $("favs").scrollLeft=x;
 }
@@ -1435,14 +1434,14 @@ async function ipHere(){ // GPSが使えないときの代わり(通信回線か
   if(typeof d.latitude!=="number"||(!d.latitude&&!d.longitude))throw 0;
   return[d.latitude,d.longitude];
 }
-$("loc").addEventListener("click",()=>{
+function useHere(){
   msg("現在地を取得中…");
   hereLoad().catch(async e=>{
     const why=gpsWhy(e);
     try{const p=await ipHere();await load(p[0],p[1],"現在地");msg(why+"(いまは、おおよその現在地を表示しています)")}
     catch(_){msg(why)}
   });
-});
+}
 // スマホ: 画面を横にスライドすると、現在地 → 保存した地点の順に切り替える(指に合わせて動く。端では止まる)
 (function(){
   const skip=".strip,.top,#rp,.cands,form"; // 横に動かす場所(時間ごとの予報・地点の一覧・地図など)は除く
