@@ -198,7 +198,7 @@
         #taiko-wrapper #taiko-playfield { position: absolute; top: 50%; left: 0; right: calc(var(--ext-r, 0px) * -1); height: var(--lane-body-h); transform: translateY(calc(-50% - 58px - var(--lane-up))); background-color: rgba(255, 255, 255, 0.36); border-top: 4px solid #000; border-bottom: 6px solid #000; z-index: 10; box-shadow: 0 5px 25px rgba(0,0,0,0.3); border-radius: 0; }
         /* 左側も右と同じ：レーンを左の余白（黒い帯の下）まで延ばしておき、境目に隙間が出ないようにする。キャンバスの座標は動かさない（見た目だけの延長） */
         #taiko-wrapper #taiko-playfield::before { content: ''; position: absolute; right: 100%; top: -4px; bottom: -6px; width: var(--ext-l, 0px); box-sizing: border-box; background: inherit; border-top: 4px solid #000; border-bottom: 6px solid #000; pointer-events: none; }
-        #taiko-wrapper #game-canvas { display: block; width: 100%; height: 100%; position: relative; z-index: 1; }
+        #taiko-wrapper #game-canvas { display: block; width: 100%; height: 100%; position: relative; z-index: 1; image-rendering: auto; }   /* 高解像度で描いて縮小表示するので、通常の補間でくっきり見える */
         /* 譜面分岐：レール(レーン)の背景に分岐ごとの画像を敷く。画像は縦横比を保って右端に置き、左側は同じ色で埋める */
         #taiko-wrapper #branch-lane-bg { position: absolute; inset: 0; pointer-events: none; background-repeat: no-repeat; background-position: right center; background-size: auto 100%; }
         #taiko-wrapper .grid-item-full { grid-column: 1 / -1; }
@@ -276,7 +276,7 @@
         #taiko-wrapper #combo { display: flex; align-items: center; justify-content: center; }
         #taiko-wrapper #combo .cd { display: inline-block; flex: none; background-image: var(--cs); background-repeat: no-repeat; image-rendering: auto; }
         #taiko-wrapper #combo-label { display: none; }
-        #taiko-wrapper #taiko-judgment-text { position: absolute; top: calc(50% - 200px - 90px * (var(--lane-scale) - 1) - 44px * (var(--lane-scale) - 1) + var(--lane-shift) + var(--judgment-text-down, 20px)); left: calc(416px + var(--ui-offset-x) + var(--judge-shift-x, 0px)); transform: translateX(-50%); font-size: 3em; font-weight: bold; opacity: 0; z-index: 40; padding: 5px 20px; border-radius: 4px; color: white; text-align: center; text-shadow: 0 0 8px #000, 0 0 8px #000; animation: taiko-judgment-anim-new 0.4s ease-out; pointer-events: none; }
+        #taiko-wrapper #taiko-judgment-text { position: absolute; top: calc(50% - 200px - 90px * (var(--lane-scale) - 1) - 44px * (var(--lane-scale) - 1) + var(--lane-shift) + var(--judgment-text-down, 20px)); left: calc(416px + var(--ui-offset-x) + var(--judge-shift-x, 0px) + var(--jpos-shift-x, 0px)); transform: translateX(-50%); font-size: 3em; font-weight: bold; opacity: 0; z-index: 40; padding: 5px 20px; border-radius: 4px; color: white; text-align: center; text-shadow: 0 0 8px #000, 0 0 8px #000; animation: taiko-judgment-anim-new 0.4s ease-out; pointer-events: none; }
         @keyframes taiko-judgment-anim-new {
             0% { transform: translateX(-50%) translateY(5px); opacity: 1; }
             20% { transform: translateX(-50%) translateY(-3px); opacity: 1; }
@@ -317,6 +317,7 @@
     
         /* --- Branch indicator --- */
         #taiko-wrapper #branch-indicator { position: absolute; top: calc(50% - 126px - 90px * (var(--lane-scale) - 1) + var(--lane-shift)); left: calc(180px + var(--ui-offset-x)); translate: -50% -100%; white-space: nowrap; z-index: 22; padding: 4px 16px; border-radius: 6px; font-size: 1.3em; font-weight: bold; color: #fff; text-shadow: 0 0 4px rgba(0,0,0,0.8); pointer-events: none; animation: branch-pop 0.5s ease-out; }
+        #taiko-wrapper #taiko-lyric { position: absolute; left: 0; right: 0; bottom: 70px; z-index: 160; display: none; text-align: center; white-space: pre-wrap; padding: 0 80px; font-family: 'MS PGothic', 'MS Gothic', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif; font-weight: normal; font-size: 56px; line-height: 1.25; color: #fff; -webkit-text-stroke: 14px #0000ff; paint-order: stroke fill; letter-spacing: 0.04em; pointer-events: none; }   /* #LYRIC の歌詞 */
         #taiko-wrapper #branch-indicator.branch-N { background: rgba(120, 120, 130, 0.85); }
         #taiko-wrapper #branch-indicator.branch-E { background: rgba(48, 120, 210, 0.9); }
         #taiko-wrapper #branch-indicator.branch-M { background: rgba(170, 60, 200, 0.9); }
@@ -1336,12 +1337,15 @@
             EARLY_MISS_WINDOW = w.bad;   // 早押しの不可も同じ幅
         }
         let JUDGE_POINT_X = 416; 
+        let JUDGE_BASE_X = 416;   // #JPOSSCROLL で判定枠が動いても変わらない、元の判定位置
+        let jposEvents = [], hasDirGimmick = false;   // ギミック：判定枠の移動(#JPOSSCROLL) / 音符の流れる向き(#DIRECTION)があるか
         let audioContext;
         let seGainNode;
         let donSoundBuffer = null, katsuSoundBuffer = null;
         let audioSrc = null;
         let songInfo = { title: '', artist: '', version: '', audioFilename: '' };
         let hitObjects = [], barLines = [], goGoSections =[];
+        let lyricEvents = [];   // #LYRIC：{ time, text, branch, region } を時刻順に並べたもの
         let audioLoaded = false, beatmapLoaded = false;
         let isGameRunning = false, isPaused = false, isAutoPlay = false, isAutoSE = false;
         let optMissMode = 'none', optPlacement = 'none', optDoron = false, optSuperDoron = false, optSkip = false, optInvertNotes = false, optBungyou = false, playAborted = false; // 演奏オプション
@@ -1407,7 +1411,8 @@
         // --- 譜面分岐 (#BRANCHSTART / #N / #E / #M / #BRANCHEND / #SECTION / #LEVELHOLD) ---
         let branchRegions = [], sectionPoints = [], levelHoldPoints = [];
         let regionChoice = [], nextBranchIdx = 0, nextSectionIdx = 0;
-        let currentBranch = 'N';
+        let currentBranch = 'N';   // 画面に出しているレールの色（分岐の間だけE/M、終わったらN）
+        let levelBranch = 'N', lastDecidedIdx = -1;   // #LEVELHOLD 用に「最後に選ばれた分岐」を覚える（見た目がNに戻っても保つ）
         let totalRollHits = 0;
         let sectionBase = { ryo: 0, ka: 0, fuka: 0, roll: 0, score: 0 };
 
@@ -1425,6 +1430,7 @@
                 judgeShift = Math.round(Math.min(w, 1920) / 2) - JUDGE_POINT_X;
                 JUDGE_POINT_X += judgeShift;
             }
+            JUDGE_BASE_X = JUDGE_POINT_X;
             root.style.setProperty('--ui-offset-x', `${offsetVal}px`);
             root.style.setProperty('--judge-shift-x', `${judgeShift}px`);
             root.classList.toggle('bungyou-mode', !!optBungyou);
@@ -1760,6 +1766,7 @@
             });
         }
 
+        // 背景が動画のときはMOVIENOTESOFFSETだけを使う（画像・背景なしのときはOFFSETだけ）
         // オフセット値の全角マイナス（ー − － など）・全角数字・全角小数点を半角にしてから数値にする（日本語入力のまま「ー0.5」と書いても負の値として読む）
         function parseOffsetNum(v) {
             if (v === undefined || v === null) return NaN;
@@ -1769,13 +1776,29 @@
                 .replace(/[．。]/g, '.');
             return parseFloat(t);
         }
-        // 譜面の基準オフセット(秒)：背景の種類（動画／画像／なし／ランダム／動画エラー）に関係なく常に同じ値。
-        // MOVIENOTESOFFSET が書かれていればそれ、無ければ TJA の OFFSET。値が負でノーツが遅れ、正で早く流れる（TJA標準の向き）。
-        function resolveTjaOffsetSec(info) {
-            const v = (info.movienotesoffsetSet ? info.movienotesoffset : info.offset) || 0;
-            return isFinite(v) ? v : 0;
+        let parsedWithMovieNotes = null;
+        // #SCROLL の複素数対応（例: 0.75-0.75i / 0-1i / 1+0.5i）。実部=横、虚部=縦（プラスで下から流れてくる）。実数だけなら虚部0
+        function parseScrollValue(str) {
+            const t = String(str === undefined ? '' : str).normalize('NFKC').replace(/\s+/g, '').replace(/[ー−－‐‑‒–—―]/g, '-');
+            const m = t.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)?(?:([+-]?(?:\d+\.?\d*|\.\d+)?)i)?$/i);
+            if (m && (m[1] !== undefined || m[2] !== undefined)) {
+                const re = m[1] !== undefined ? parseFloat(m[1]) : 0;
+                let im = 0;
+                if (m[2] !== undefined) im = (m[2] === '' || m[2] === '+') ? 1 : (m[2] === '-' ? -1 : parseFloat(m[2]));
+                if (isFinite(re) && isFinite(im)) return { re, im };
+            }
+            const f = parseFloat(t);
+            return isNaN(f) ? null : { re: f, im: 0 };
         }
+        // 複素スクロールの流れる向き（単位ベクトル）を DIR_VEC に登録して番号を返す（既存の #DIRECTION と同じ描画を使う）
+        function complexDirIndex(vx, vy) {
+            for (let i = 8; i < DIR_VEC.length; i++) if (Math.abs(DIR_VEC[i][0] - vx) < 1e-9 && Math.abs(DIR_VEC[i][1] - vy) < 1e-9) return i;
+            DIR_VEC.push([vx, vy]);
+            return DIR_VEC.length - 1;
+        }
+        function useMovieNotesOffset() { return true; }   // 背景の種類（動画／画像／なし／ランダム／動画エラー）に関係なく、常に同じオフセット（MOVIENOTESOFFSETが書かれていればそれ、無ければOFFSET）を使う
         function parseTjaCourse(beatmapObj) {
+            parsedWithMovieNotes = useMovieNotesOffset();
             chartBaseBPM = beatmapObj.info.bpm || 120;
             try {
                 hitObjects = [];
@@ -1784,6 +1807,8 @@
                 branchRegions = [];
                 sectionPoints = [];
                 levelHoldPoints = [];
+                jposEvents = []; hasDirGimmick = false;
+                lyricEvents = [];
 
                 songInfo = {
                     title: beatmapObj.info.title,
@@ -1838,15 +1863,16 @@
                 // 1回分の解析。target = 'N' | 'E' | 'M'
                 // 共通部分(branch:'C')と普通譜面はNパスだけが出力し、玄人/達人は各パスが自分の分岐だけを出力する。
                 const runPass = (target, syncStates) => {
-                    const out = { notes: [], bars: [], gogos: [], regions: [], sections: [], levelholds: [], endStates: [], songs: [], tjaOffset: 0 };
+                    const out = { notes: [], bars: [], gogos: [], regions: [], sections: [], levelholds: [], jpos: [], lyrics: [], endStates: [], songs: [], tjaOffset: 0 };
 
                     let currentBPM = beatmapObj.info.bpm || 120;
-                    const tjaOffset = resolveTjaOffsetSec(beatmapObj.info) * 1000;   // 1小節目の頭は「音声の -tjaOffset ms」。ここ以外でOFFSETを足し引きしない
+                    const tjaOffset = ((useMovieNotesOffset() && beatmapObj.info.movienotesoffsetSet) ? (beatmapObj.info.movienotesoffset || 0) : (beatmapObj.info.offset || 0)) * 1000;   // 背景が動画のときは MOVIENOTESOFFSET だけ（書かれていなければ OFFSET）、画像・背景なしのときは OFFSET だけ（負の値でノーツが遅れる）
                     const baseBPM = currentBPM; // 基準となるBPM
                     out.tjaOffset = tjaOffset;
 
                     let measureRatio = 1.0;
                     let scrollSpeed = 1.0;
+                    let scrollIm = 0;   // #SCROLL の虚部
                     let isGoGo = false;
                     let gogoStartTime = -1;
                     let gogoStartTag = 'C';
@@ -1855,6 +1881,8 @@
                     // コマンド対応用フラグ群
                     let isBarlineOn = true;
                     let isBpmScroll = false; // デフォルトはBPM変化で流れる速度が変わる(HBSCROLL相当)
+                    let curDir = 0;          // #DIRECTION：音符が流れてくる向き(0=右から / 1=上 / 2=下 / 3=右上 / 4=右下 / 5=左 / 6=左上 / 7=左下)
+                    let curSudden = null;    // #SUDDEN：[出現(ms), 動き出し待ち(ms)]。nullなら通常
 
                     let currentTime = -tjaOffset;
 
@@ -1906,18 +1934,21 @@
                         // 理由: 小節線の描画タイミングでの速度と表示有無を正確に決定するため
                         let tempBpmForBar = currentBPM;
                         let tempScrollForBar = scrollSpeed;
+                        let tempImForBar = scrollIm;
                         let tempIsBpmScroll = isBpmScroll;
-                        let barDelayMs = 0;   // 小節の頭に置かれた #DELAY：小節線も遅らせる（ノーツだけ遅れて小節線が先に流れるのを防ぐ）
+                        let tempDirForBar = curDir;
+                        let tempDelayForBar = 0;   // 小節頭の #DELAY(ms)：小節線も音符と同じだけずらす（ギミック譜面対応）
 
                         for (let c of commands) {
                             if (c.index === 0) {
                                 const parts = c.cmd.trim().split(/\s+/);
                                 const upperCmd = parts[0].toUpperCase();
+                                if (upperCmd === '#DELAY' && parts[1]) { const dl = parseFloat(parts[1]); if (!isNaN(dl)) tempDelayForBar += dl * 1000; }
                                 if (upperCmd === '#BPMCHANGE' && parts[1]) tempBpmForBar = parseFloat(parts[1]) || tempBpmForBar;
-                                if (upperCmd === '#SCROLL' && parts[1]) tempScrollForBar = parseFloat(parts[1]) || tempScrollForBar;
-                                if (upperCmd === '#DELAY' && parts[1]) { const d = parseFloat(parts[1]); if (!isNaN(d)) barDelayMs += d * 1000; }
+                                if (upperCmd === '#SCROLL' && parts[1]) { const sv = parseScrollValue(parts[1]); if (sv) { tempScrollForBar = sv.re; tempImForBar = sv.im; } }
                                 if (upperCmd === '#BMSCROLL') tempIsBpmScroll = true;
-                                if (upperCmd === '#HBSCROLL') tempIsBpmScroll = false;
+                                if (upperCmd === '#HBSCROLL' || upperCmd === '#NMSCROLL') tempIsBpmScroll = false;
+                                if (upperCmd === '#DIRECTION') { const dv = parseInt(parts[1], 10); tempDirForBar = (dv >= 1 && dv <= 7) ? dv : 0; }
                                 if (upperCmd === '#BARLINEOFF') isBarlineOn = false;
                                 if (upperCmd === '#BARLINEON') isBarlineOn = true;
                             }
@@ -1928,8 +1959,13 @@
                         if (!tempIsBpmScroll) {
                             barScrollSpeed = tempScrollForBar * (tempBpmForBar / baseBPM);
                         }
+                        if (tempImForBar !== 0) {   // 複素スクロール：向き付きの小節線にする
+                            const mag = Math.hypot(tempScrollForBar, tempImForBar) * (tempIsBpmScroll ? 1 : tempBpmForBar / baseBPM);
+                            const hyp = Math.hypot(tempScrollForBar, tempImForBar);
+                            barScrollSpeed = mag; tempDirForBar = complexDirIndex(tempScrollForBar / hyp, tempImForBar / hyp);
+                        }
                         if (isBarlineOn && curEmit) {
-                            out.bars.push({ time: currentTime + barDelayMs, scrollSpeed: barScrollSpeed, branch: curTag, region: curRegion, num: measureCounter });
+                            out.bars.push({ time: currentTime + tempDelayForBar, scrollSpeed: barScrollSpeed, branch: curTag, region: curRegion, num: measureCounter, ...(tempDirForBar ? { dir: tempDirForBar } : null) });
                         }
 
                         // 1小節と1文字あたりの時間を計算
@@ -1946,8 +1982,8 @@
                                 const val = parseFloat(parts[1]);
                                 if (!isNaN(val)) currentBPM = val;
                             } else if (cmd === '#SCROLL' && parts[1]) {
-                                const val = parseFloat(parts[1]);
-                                if (!isNaN(val)) scrollSpeed = val;
+                                const sv = parseScrollValue(parts[1]);
+                                if (sv) { scrollSpeed = sv.re; scrollIm = sv.im; }
                             } else if (cmd === '#MEASURE' && parts[1]) {
                                 const ratioParts = parts[1].split('/');
                                 if (ratioParts.length === 2) {
@@ -1976,8 +2012,24 @@
                                 }
                             } else if (cmd === '#BMSCROLL') {
                                 isBpmScroll = true;
-                            } else if (cmd === '#HBSCROLL') {
+                            } else if (cmd === '#HBSCROLL' || cmd === '#NMSCROLL') {
                                 isBpmScroll = false;
+                            } else if (cmd === '#DIRECTION') {
+                                // 音符の流れてくる向き。0=右 / 1=上 / 2=下 / 3=右上 / 4=右下 / 5=左 / 6=左上 / 7=左下
+                                const dv = parseInt(parts[1], 10);
+                                curDir = (dv >= 1 && dv <= 7) ? dv : 0;
+                            } else if (cmd === '#SUDDEN') {
+                                // #SUDDEN 出現(秒) 動き出し待ち(秒)：音符は「出現」秒前まで見えず、現れたあとは「動き出し待ち」秒前まで止まっている。0 0 で解除
+                                const ap = parseFloat(parts[1]), mv = parts[2] !== undefined ? parseFloat(parts[2]) : ap;
+                                curSudden = (ap > 0) ? [ap * 1000, Math.max(0, Math.min(isNaN(mv) ? ap : mv, ap)) * 1000] : null;
+                            } else if (cmd === '#JPOSSCROLL') {
+                                // #JPOSSCROLL 秒数 距離(px) 向き(0=左/1=右)：判定枠を等速で動かす（音符も一緒に動くので、叩く時刻には必ず判定枠に届く）。距離は1280幅の画面のpx＝1920幅では1.5倍
+                                const jt = parseFloat(parts[1]), jd = parseFloat(parts[2]);
+                                if (!isNaN(jt) && !isNaN(jd)) {
+                                    const jdir = parseInt(parts[3], 10) === 1 ? 1 : -1;
+                                    const _tg = curTag || 'C';
+                                    if (_tg === 'C' ? target === 'N' : _tg === target) out.jpos.push({ time: cmdTime, dur: Math.max(0, jt) * 1000, dx: jd * 1.5 * jdir, branch: _tg, region: curRegion });
+                                }
                             } else if (cmd === '#BARLINEOFF') {
                                 isBarlineOn = false;
                             } else if (cmd === '#BARLINEON') {
@@ -1991,9 +2043,19 @@
                                     const a = cmdStr.trim().substring(9).trim().split(',').map(x => x.trim());
                                     out.songs.push({ time: cmdTime, nominal: cmdTime + tjaOffset, fields: { title: a[0] || '', subtitle: a[1] || '', genre: a[2] || '', wave: a[3] || '' } });
                                 }
+                            } else if (cmd === '#LYRIC') {
+                                // #LYRIC 歌詞：その時刻から画面に歌詞を表示する。次の #LYRIC まで表示し続け、 #LYRIC だけ（空）で消える。 \n で改行
+                                // 分岐の中(#N/#E/#M)にある場合は、その分岐を通ったときだけ表示する
+                                const _tg = curTag || 'C';
+                                if (_tg === 'C' ? target === 'N' : _tg === target) {
+                                    const txt = cmdStr.trim().substring(6).trim().replace(/\\n/g, '\n');
+                                    out.lyrics.push({ time: cmdTime, text: txt, branch: _tg, region: curRegion });
+                                }
                             } else if (cmd === '#LEVELHOLD') {
                                 // 以降、現在の譜面(普通/玄人/達人)を固定
-                                if (target === 'N') out.levelholds.push({ time: cmdTime });
+                                // 分岐の中(#N/#E/#M)にある場合は、その分岐を通ったときだけ効く。各分岐の内容を読む3回のパースそれぞれで、自分の分岐のぶんだけ記録する
+                                const _tg = curTag || 'C';
+                                if (_tg === 'C' ? target === 'N' : _tg === target) out.levelholds.push({ time: cmdTime, tag: _tg, region: curRegion });
                             }
                         };
 
@@ -2013,6 +2075,12 @@
                                 effectiveScrollSpeed = scrollSpeed * (currentBPM / baseBPM);
                             }
 
+                            let cplxDir = 0;
+                            if (scrollIm !== 0) {   // 複素スクロール：大きさ=|z|、向き=(実部,虚部)
+                                const hyp = Math.hypot(scrollSpeed, scrollIm);
+                                effectiveScrollSpeed = hyp * (isBpmScroll ? 1 : currentBPM / baseBPM);
+                                cplxDir = complexDirIndex(scrollSpeed / hyp, scrollIm / hyp);
+                            }
                             const ch = noteChars[i];
                             const noteProps = {
                                 time: tempTime,
@@ -2020,7 +2088,9 @@
                                 scrollSpeed: effectiveScrollSpeed,
                                 sePlayed: false,
                                 branch: curTag,
-                                region: curRegion
+                                region: curRegion,
+                                ...((cplxDir || curDir) ? { dir: cplxDir || curDir } : null),
+                                ...(curSudden ? { sudden: curSudden } : null)
                             };
 
                             if (ch === '1' || ch === '3') {
@@ -2059,11 +2129,10 @@
                         }
 
                         if (charCount > 0) {
-                            // 小節の中でBPMが変わっても狂わないよう、文字ごとに積み上げた実際の経過時間を次の小節の頭にする
-                            // （以前は「最後のBPMで1小節ぶん」を足していたため、小節内 #BPMCHANGE の後の小節が前後にずれていた）
+                            // 小節の途中で #BPMCHANGE / #MEASURE があっても、実際に流れた時間(tempTime)から次の小節を始める（ギミック譜面対応）
                             currentTime = tempTime;
                         } else {
-                            // 音符のない小節（「,」だけ）：その小節の前に置かれたコマンドを反映した長さで進める
+                            // 文字が無い小節（「,」だけ）：小節頭の #MEASURE / #BPMCHANGE を反映した長さで進める（ギミック譜面対応）
                             msPerMeasure = (60000 / currentBPM) * 4 * measureRatio;
                             currentTime += msPerMeasure;
                         }
@@ -2100,8 +2169,8 @@
                             curTag = 'C'; curRegion = -1; curEmit = (target === 'N'); skipLines = false;
 
                             if (target === 'N') {
-                                const params = line.substring('#BRANCHSTART'.length).split(/[,\s]+/).filter(s => s.length > 0);
-                                const type = (params[0] || 'p').toLowerCase();
+                                const params = line.substring('#BRANCHSTART'.length).normalize('NFKC').split(/[,\s、]+/).filter(s => s.length > 0);   // 全角の数字・英字・読点も受け付ける
+                                const type = (params[0] || 'p').toLowerCase().charAt(0);
                                 let eThr = parseFloat(params[1]);
                                 let mThr = parseFloat(params[2]);
                                 if (isNaN(eThr)) eThr = Infinity;
@@ -2116,12 +2185,12 @@
                             inBr = false;
                             curTag = 'C'; curRegion = -1; curEmit = (target === 'N'); skipLines = false;
                             if (target === 'N') {
-                                out.endStates[regionIdx] = { time: currentTime, bpm: currentBPM, scroll: scrollSpeed, ratio: measureRatio, bpmScroll: isBpmScroll, barline: isBarlineOn };
+                                out.endStates[regionIdx] = { time: currentTime, bpm: currentBPM, scroll: scrollSpeed, im: scrollIm, ratio: measureRatio, bpmScroll: isBpmScroll, barline: isBarlineOn, dir: curDir, sudden: curSudden };
                             } else if (syncStates && syncStates[regionIdx]) {
                                 // 各分岐の長さが食い違っていても、分岐後は普通譜面と同じ時刻・状態から再開する
                                 const s = syncStates[regionIdx];
-                                currentTime = s.time; currentBPM = s.bpm; scrollSpeed = s.scroll;
-                                measureRatio = s.ratio; isBpmScroll = s.bpmScroll; isBarlineOn = s.barline;
+                                currentTime = s.time; currentBPM = s.bpm; scrollSpeed = s.scroll; scrollIm = s.im || 0;
+                                measureRatio = s.ratio; isBpmScroll = s.bpmScroll; isBarlineOn = s.barline; curDir = s.dir || 0; curSudden = s.sudden || null;
                             }
                             continue;
                         }
@@ -2191,9 +2260,12 @@
                     barLines.push(...p.bars);
                     goGoSections.push(...p.gogos);
                 }
-                branchRegions = passN.regions.map((r, i) => ({ ...r, has: regionInfo[i] || { N: true, E: false, M: false } }));
+                branchRegions = passN.regions.map((r, i) => ({ ...r, has: regionInfo[i] || { N: true, E: false, M: false }, endTime: (passN.endStates[i] && isFinite(passN.endStates[i].time)) ? passN.endStates[i].time : Infinity, closed: !!passN.endStates[i] }));   // endTime：#BRANCHEND の時刻
                 sectionPoints = passN.sections;
-                levelHoldPoints = passN.levelholds;
+                levelHoldPoints = passes.flatMap(p => p.levelholds);
+                lyricEvents = passes.flatMap(p => p.lyrics).sort((a, b) => a.time - b.time);
+                jposEvents = passes.flatMap(p => p.jpos).sort((a, b) => a.time - b.time);
+                hasDirGimmick = hitObjects.some(n => n.dir) || barLines.some(b => b.dir);
                 // 段位道場：曲のリストを作る（先頭の曲は譜面のヘッダー、または先頭の #NEXTSONG）
                 danActive = !!beatmapObj.info.isDan;
                 danExams = beatmapObj.info.exams || [];
@@ -3472,7 +3544,7 @@
             cv.style.cssText = 'display:block;width:100%;height:100%;';
             el.appendChild(cv);
             dom.playfield.appendChild(el);
-            dom.stripEl = el; dom.stripCanvas = cv; dom.stripCtx = cv.getContext('2d');
+            dom.stripEl = el; dom.stripCanvas = cv; dom.stripCtx = cv.getContext('2d', /[?&]lowlat/.test(location.search) ? { desynchronized: true } : undefined);   // ノーツのキャンバスと同じ描画経路にして、文字が真下にそろうようにする
             updateLaneOpacity();
         }
         // --- スマホ・小さい画面対応：プレイ画面を 1920x1080 の見た目のまま、画面に収まるよう丸ごと縮小する ---
@@ -3583,7 +3655,7 @@
         // 内部の解像度だけを CANVAS_RENDER_SCALE 倍にして、画面上の大きさ・座標・コードの計算は変えない
         // （canvas.width / height は従来どおり「画面上のサイズ」を返し、内部の解像度は裏で縮小＋ctxの拡大率で補正する）。背景の動画・画像には影響しない。
         const IS_PHONE_GFX = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);   // スマホ・タブレット（描画を軽くするためだけに使う。時計・音の処理には使わない）
-        const CANVAS_RENDER_SCALE = IS_PHONE_GFX ? 0.7 : 1.0;   // ★1.0で従来どおり。小さいほど粗く軽い（0.7〜0.9が目安）
+        const CANVAS_RENDER_SCALE = 1;   // ★3＝画面の3倍の解像度で描いて縮小表示（超高解像度）。1.0で従来どおり / 小さいほど粗く軽い。↓以前の説明：   // ★1.0で従来どおり。小さいほど粗く軽い（0.7〜0.9が目安）。現在は低画質(0.6)。プレイ画面のキャンバスだけが対象で、垂直同期・背景動画・判定には影響しない
         let canvasScaleInstalled = false;
         function installCanvasScale() {
             if (canvasScaleInstalled) return; canvasScaleInstalled = true;
@@ -3592,7 +3664,7 @@
             const dw = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
             const dh = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'height');
             let lw = 0, lh = 0;
-            const apply = () => { try { dom.ctx.setTransform(R, 0, 0, R, 0, 0); } catch (e) {} };
+            const apply = () => { try { dom.ctx.setTransform(R, 0, 0, R, 0, 0); dom.ctx.imageSmoothingEnabled = true; dom.ctx.imageSmoothingQuality = 'high'; } catch (e) {} };
             Object.defineProperty(cv, 'width',  { configurable: true, get() { return lw; }, set(v) { lw = +v || 0; dw.set.call(cv, Math.max(1, Math.round(lw * R))); apply(); } });
             Object.defineProperty(cv, 'height', { configurable: true, get() { return lh; }, set(v) { lh = +v || 0; dh.set.call(cv, Math.max(1, Math.round(lh * R))); apply(); } });
         }
@@ -3653,6 +3725,7 @@
         function initGameUI() {
             setupDanPanel();
             installCanvasScale();
+            try { ensureDrumOverlay(); drumOverlayClear(); } catch (e) {}
             ensureStrip();
             dom.canvas.width = dom.playfield.clientWidth; dom.canvas.height = dom.playfield.clientHeight; // 枠線(border)を除いた内側のサイズ
             dom.stripCanvas.width = dom.canvas.width; dom.stripCanvas.height = dom.stripEl.clientHeight || 34;
@@ -3678,7 +3751,7 @@
             if (hitObjects && hitObjects.length > 0) {
                 hitObjects.forEach(note => {
                     note.judged = false; note.missed = false; note.passed = false;
-                    note.sePlayed = false; note._seSched = false;
+                    note.sePlayed = false;
                     if ('hitsMade' in note) {
                         note.hitsMade = 0;
                     }
@@ -3689,7 +3762,6 @@
             }
             lastCheckedNoteIndex = 0;
             lastAutoSEIndex = 0;
-            pendingHits = [];
             activeRollHits = 0;
             rollCounterClearTime = 0;
             isGoGoNow = false;
@@ -3843,7 +3915,7 @@
             // ここで足すのはその上からの微調整だけ：共通オフセット + 個別譜面オフセット（0.5ms刻みも有効）
             const globalOffset = parseFloat(dom.offsetInput.value) || 0;
             const individualOffset = parseFloat(dom.individualOffsetInput.value) || 0;
-            offset = globalOffset + individualOffset + CODE_OFFSET_MS;   // 画面の設定が0でも、コード側の固定オフセットが加わる
+            offset = globalOffset + individualOffset + CODE_OFFSET_MS;   // 画面の設定が0でも、コード側の固定オフセットが加わる   // 画面の設定が0でも、コード側の固定オフセットが加わる
 
             const audioReadyPromise = new Promise(resolve => {
                 if (useWebAudioMusic || dom.audioPlayer.readyState >= 4) {
@@ -3905,15 +3977,19 @@
                     if (dom.backgroundSelect) dom.backgroundSelect.value = 'none';
                 }
                 applyPlayBgColor();
-                // 背景が動画→画像/なしに変わってもノーツのオフセットは変わらない（resolveTjaOffsetSec は背景に依存しない）ので、譜面の読み直しは不要
+                // 動画が使えず画像・背景なしに切り替わった場合は、MOVIENOTESOFFSETを外してOFFSETのみで譜面を読み込み直す
+                if (parsedWithMovieNotes !== useMovieNotesOffset()) {
+                    const bm2 = osz_beatmaps[parseInt(dom.beatmapSelector.value, 10)];
+                    if (bm2) { const oldInfo2 = songInfo; if (parseTjaCourse(bm2)) songInfo = Object.assign({}, oldInfo2, { movieOffset: songInfo.movieOffset }); }
+                }
             }
 
             const bgVideoActive = !!(selectedBackgroundType === 'video' && availableBackgrounds.video && videoResult !== 'video_error');
             // スマホ（タブレット含む）では動画の音声は使わず（動画は消音）、音声ファイルの音楽を流す。PCは従来どおり動画の音。
             // スマホは、動画の再生開始が毎回数百msばらつくので、動画の音ではなく音声ファイル(Web Audio)を譜面の時計の基準にする（開始のたびにオフセットが変わらない）。PCは従来どおり動画の音
             const mobileClock = IS_MOBILE_DEVICE || (MOBILE_AUDIO_CLOCK && IS_MOBILE_UA) || (PC_AUDIO_CLOCK && useWebAudioMusic);
-            videoSoundOn = bgVideoActive && !mobileClock;
-            videoSyncMuted = bgVideoActive && mobileClock;
+            videoSoundOn = bgVideoActive && (!mobileClock || VIDEO_AUDIO_IS_CLOCK);   // 背景が動画のときは、実際に聞こえる動画の音を譜面の時計の基準にする（聞こえる音とノーツが必ず揃う）
+            videoSyncMuted = bgVideoActive && !videoSoundOn;
             videoSoundAudible = bgVideoActive;   // 背景が動画のときは音声ファイルの音楽を流さず、動画の音を鳴らす
             applyBgAudio();
             isStartingGame = false;
@@ -3961,7 +4037,7 @@
             startLoadingSet(85, '画面を準備しています');
             await waitFrames(_fastRun ? 1 : 30);
             {   // 追加ウォームアップ：読み込み画面の裏で、プレイ中に最初に起きる処理（描画・判定文字・花火・効果音）を一通り先に実行しておく。最低でもLOAD_MIN_MS（ミリ秒）は読み込み画面を出す
-                const LOAD_MIN_MS = _fastRun ? 600 : 1000, t0 = performance.now();   // 最初の読み込みの最低時間（以前は10秒）。温める処理は最初の約0.6秒（12回目まで）で一通り終わり、残りは音声デバイスを起こす時間。やり直しは省く
+                const LOAD_MIN_MS = _fastRun ? 0 : 1000, t0 = performance.now();   // 最初の読み込みの最低時間（以前は10秒）。温める処理は最初の約0.6秒（12回目まで）で一通り終わり、残りは音声デバイスを起こす時間。やり直しは省く
                 // 初回だけ曲の頭のノーツがカクつく対策：ウォームアップ中の時刻は曲の3秒前でノーツがまだ画面に無く、
                 // 音符・口唱歌の文字・描画処理の初回コストが曲が始まってから払われていた。最初のノーツが画面にある時刻で描いて先に済ませる
                 let warmTimes = [];
@@ -3992,7 +4068,7 @@
                 } catch (e) {}
                 startLoadingSet(88, '描画・効果音・演出を温めています');
                 keepAliveWarm = false;
-                try { if (useWebAudioMusic && audioContext && audioContext.state === 'running') { startAudioKeepAlive(LOAD_MIN_MS + 6000); keepAliveWarm = true; } } catch (e) {}   // 音声デバイスを早めに起こして、出力時刻(getOutputTimestamp)を曲の前に安定させる
+                try { if (useWebAudioMusic && audioContext && audioContext.state === 'running' && !_fastRun) { startAudioKeepAlive(LOAD_MIN_MS + 6000); keepAliveWarm = true; } } catch (e) {}   // 音声デバイスを早めに起こして、出力時刻(getOutputTimestamp)を曲の前に安定させる
                 let n = 0;
                 while (performance.now() - t0 < LOAD_MIN_MS && runId === gameRunId) {
                     try { renderScene(warmTimes.length ? warmTimes[n % warmTimes.length] : getGameTime() - offset); } catch (e) {}
@@ -4031,10 +4107,11 @@
                 // 譜面時間0msの瞬間を audioContext 時刻で決め、音楽もその時刻に合わせてサンプル精度で開始する
                 ctxZero = audioContext.currentTime + initialDelay / 1000;
                 // カウントダウン〜曲の頭の少し後までは performance.now() だけで進め、音声出力が安定してから音声時計に追従させる
-                smoothZero = performance.now() + initialDelay; smoothSynced = true; lastCtxSample = -1; lastSmoothSyncPerf = 0; clockFrozen = false; tgtFilt = null; fixedMapReset(); fastSlewUntil = 0; videoLockedFor = -1; videoPlayStartPerf = 0; trkRate = 0; trkRateInit = false;
+                smoothZero = performance.now() + initialDelay; smoothSynced = true; lastCtxSample = -1; lastSmoothSyncPerf = 0; clockFrozen = false; tgtFilt = null; fixedMapReset(); fastSlewUntil = 0; videoLockedFor = -1; videoPlayStartPerf = 0;
                 { const z0 = audibleZeroPerf(); if (isFinite(z0) && Math.abs(z0 - smoothZero) < 1000) smoothZero = z0; }
                 clockErrRec = false; clockBiasApplied = loadClockBias(); smoothZero += clockBiasApplied;   // 前回までに測ったズレを先に織り込む   // 開始の時点から出力遅延ぶんを合わせておく（あとから寄せていく必要をなくす）
-                syncGateCtx = keepAliveWarm ? ctxZero - 1.2 : ctxZero + 0.35;   // デバイスが起きていれば、まだ音符が動き出す前のカウントダウン中から、少しずつ音声に合わせておく（曲の頭で補正が見えない）
+                syncGateCtx = (keepAliveWarm || _fastRun) ? ctxZero - 1.2 : ctxZero + 0.35;   // やり直し(_fastRun)でも初回と同じ時刻から時計合わせを始める（始まりが遅いと、やり直すたびに合う位置がずれていた）
+                lastVideoSeekPerf = 0; lastVideoSyncPerf = 0;   // デバイスが起きていれば、まだ音符が動き出す前のカウントダウン中から、少しずつ音声に合わせておく（曲の頭で補正が見えない）
                 scheduleMusic(ctxZero, -audioPlayDelay);
                 startAudioKeepAlive(initialDelay + 1000);
             }
@@ -4162,7 +4239,6 @@
             const firstSync = lastSmoothSyncPerf <= 0;   // 開始してから最初の音声時計合わせ
             const dt = lastSmoothSyncPerf > 0 ? Math.min(100, nowMs - lastSmoothSyncPerf) : 16;
             lastSmoothSyncPerf = nowMs;
-            if (clockFrozen) { trackFrozenClock(nowMs, dt, videoLock); return; }   // 固定後も、音声(動画)の時計との微小なズレの蓄積だけは取り除き続ける
             // 合わせ先そのものの細かいブレ(動画の再生位置の刻み・出力時刻の誤差)をならしてから追従する。ならさないと、ブレを追って譜面が前後に震える
             if (tgtFilt === null || Math.abs(target - tgtFilt) > 300 || (FIXED_TJA_OFFSET && !videoLock)) tgtFilt = target; else tgtFilt += (target - tgtFilt) * 0.08;
             const diff = tgtFilt - smoothZero;
@@ -4174,7 +4250,7 @@
             const fast = nowMs < fastSlewUntil || preFast;
             // 時計合わせが終わったら、その位置で固定する。以降は音声時計の細かいゆらぎには一切追従しないので、ノーツは毎回・曲の最後まで同じ位置関係になる
             // （音声側が300ms以上飛ぶような本当の異常のときだけ、下で合わせ直す）
-            if (!clockFrozen && (videoSoundOn ? (videoLock && nowMs >= fastSlewUntil) : (gt0 >= -300 && fixedMapReady(gt0)))) { smoothZero = tgtFilt; smoothSynced = true; clockFrozen = true; trkMin = Infinity; trkT0 = 0; trkHave = false; return; }
+            if (!clockFrozen && (videoSoundOn ? (videoLock && nowMs >= fastSlewUntil) : (gt0 >= -300 && fixedMapReady(gt0)))) { smoothZero = tgtFilt; smoothSynced = true; clockFrozen = true; return; }
             if (clockFrozen && ad <= 300) return;
             if (!smoothSynced || ad > 300 || (firstSync && !preFast)) { smoothZero = tgtFilt; smoothSynced = true; }       // 初回・極端なズレだけ即時合わせ
             else {
@@ -4203,36 +4279,6 @@
             try { localStorage.setItem(clockBiasKey(), String(Math.round(nb))); } catch (e) {}
         }
         let fastSlewUntil = 0;
-        // 【ドリフト防止】performance.now と音声(動画)の時計は別の水晶で動くため、完全に固定すると曲の後半ほど「たまに」ズレる（端末・Bluetooth・動画で量が違う）。
-        // 開始時の時計合わせ(固定)のあとも、2秒ごとの標本の最小値（古さが必ず遅れ側に出るので真の対応に近い値）で合わせ先を更新し、
-        // 1秒あたり最大2msという目に見えない速さで追従する。1ms未満のズレは動かさない（細かいブレでノーツが震えない）。
-        let trkMin = Infinity, trkMinT = 0, trkT0 = 0, trkHave = false, trkEstP = 0, trkEstT = 0, trkRate = 0, trkRateInit = false;
-        const TRK_WINDOW_MS = 2000, TRK_DEADBAND_MS = 0.3, TRK_MAX_RATE = 0.003;
-        // 追従は「差を見てから追う」だけだと常に遅れるので、窓ごとの最小値の変化から時計の速さの差(ms/ms)を推定し、先に織り込んで進める（遅れ分が残らない）
-        function trackFrozenClock(nowMs, dt, videoLock) {
-            let p;
-            if (videoSoundOn) { if (!videoLock) return; p = videoSampleTarget(nowMs); if (p === null) return; }
-            else p = nowMs - (audioContext.currentTime - ctxZero) * 1000;
-            if (!isFinite(p)) return;
-            if (p < trkMin) { trkMin = p; trkMinT = nowMs; }
-            if (trkT0 === 0) trkT0 = nowMs;
-            if (nowMs - trkT0 >= TRK_WINDOW_MS && isFinite(trkMin)) {
-                if (trkHave && trkMinT - trkEstT > 500) {
-                    const r = Math.max(-TRK_MAX_RATE, Math.min(TRK_MAX_RATE, (trkMin - trkEstP) / (trkMinT - trkEstT)));
-                    trkRate = trkRateInit ? trkRate * 0.6 + r * 0.4 : r; trkRateInit = true;
-                }
-                trkEstP = trkMin; trkEstT = trkMinT; trkHave = true; trkMin = Infinity; trkT0 = nowMs;
-            }
-            if (!trkHave) return;
-            const target = trkEstP + trkRate * (nowMs - trkEstT);
-            const diff = target - smoothZero, ad = Math.abs(diff);
-            if (ad > 300) { smoothZero = target; return; }   // 本当に飛んだとき（音声の中断など）だけ即時に合わせ直す
-            if (ad < TRK_DEADBAND_MS) return;
-            const lim = dt * (ad > 30 ? 0.02 : 0.004);
-            let step = diff * (1 - Math.exp(-dt / 800));
-            if (step > lim) step = lim; else if (step < -lim) step = -lim;
-            smoothZero += step;
-        }
         let clockFrozen = false;   // 開始時の時計合わせが終わったら true：以降、譜面の時計は動かさない（ノーツの位置が曲の最後まで完全に固定）
         let tgtFilt = null;   // 合わせ先(target)をならした値。動画のcurrentTimeや出力時刻は数十ms刻みでブレるので、そのまま追うと譜面が震える
         let videoLockedFor = -1;   // 動画の再生開始時刻ごとに、最初の1回だけ時計をすぐ動画に合わせるための印
@@ -4393,721 +4439,6 @@
             musicBuffer = buf; musicBufferSrc = audioSrc;
             return buf;
         }
-        // ===================== BPM測定 =====================
-        // 設定欄の「BPM測定」ボタンから開く。①曲の音声を解析して自動測定（全体・前半・後半を別々に測り、テンポのずれも分かる）
-        // ②タップ測定（曲に合わせてボタン/スペースキーを叩く）。譜面のBPMと比べて、曲の最後でノーツが何ms先/後になるかも表示する。
-        (function setupBpmMeter() {
-            const host = document.getElementById('taiko-wrapper') || document.body;
-            const anchor = document.getElementById('video-offset-input');
-            if (!anchor || document.getElementById('bpm-meter-open')) return;
-            const grp = document.createElement('div');
-            grp.className = 'control-group';
-            grp.innerHTML = '<label>曲のBPM測定</label><button type="button" id="bpm-meter-open" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:#2b3556;color:#fff;cursor:pointer;font-size:14px;">BPM測定(詳細)</button><div id="bpm-auto-line" style="font-size:12px;line-height:1.5;opacity:.9"></div>';
-            anchor.closest('.control-group').insertAdjacentElement('afterend', grp);
-
-            let panel = null, running = false, taps = [], lastResult = null, lastSrc = null, autoBusy = false, autoMsg = '', autoFailedSrc = null;
-            const fmt = (v, d = 2) => (isFinite(v) ? v.toFixed(d) : '-');
-            const sgn = (p, d) => (Math.abs(p) < Math.pow(10, -d) / 2 ? '0' : (p > 0 ? '+' : '') + p.toFixed(d));
-            const sleep = () => new Promise(r => setTimeout(r, 0));
-
-            // ---- 解析 ----
-            async function getBuffer(setMsg) {
-                if (typeof musicBuffer !== 'undefined' && musicBuffer && musicBufferSrc === audioSrc) return musicBuffer;
-                if (!audioSrc) throw new Error('先に曲(譜面)を選択してください');
-                setMsg('音声を読み込み中…');
-                const ab = await (await fetch(audioSrc)).arrayBuffer();
-                const Ctx = window.AudioContext || window.webkitAudioContext;
-                if (audioContext) return await audioContext.decodeAudioData(ab);
-                const tmp = new Ctx();
-                try { return await tmp.decodeAudioData(ab); } finally { try { tmp.close(); } catch (e) {} }
-            }
-            async function buildFlux(buf, setMsg) {
-                const sr = buf.sampleRate, len = buf.length, ch = buf.numberOfChannels;
-                const hop = Math.max(1, Math.round(sr * 0.003)), n = Math.floor(len / hop) - 2;
-                const data = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
-                const env = new Float32Array(n);
-                for (let i = 0; i < n; i++) {
-                    const s = i * hop, e = s + hop * 2;
-                    let acc = 0;
-                    for (let j = Math.max(1, s); j < e; j++) {
-                        let a = 0, b = 0;
-                        for (let c = 0; c < ch; c++) { a += data[c][j]; b += data[c][j - 1]; }
-                        const d = (a - b) / ch; acc += d * d;   // 1次差分＝高音域の変化(打楽器の立ち上がり)を強調
-                    }
-                    env[i] = Math.sqrt(acc / (e - Math.max(1, s)));
-                    if ((i & 4095) === 0) { setMsg('音声を解析中… ' + Math.round(i / n * 40) + '%'); await sleep(); }
-                }
-                let mx = 0; for (let i = 0; i < n; i++) if (env[i] > mx) mx = env[i];
-                const flux = new Float32Array(n); let prev = 0;
-                for (let i = 0; i < n; i++) { const e = Math.log(1 + 300 * env[i] / (mx || 1)); flux[i] = Math.max(0, e - prev); prev = e; }
-                let m = 0; for (let i = 0; i < n; i++) m += flux[i]; m /= n;
-                for (let i = 0; i < n; i++) flux[i] = Math.max(0, flux[i] - m * 0.5);
-                // わずかにぼかす（±数msの揺れを吸収）
-                const F = new Float32Array(n), k = [0.06, 0.24, 0.4, 0.24, 0.06];
-                for (let i = 2; i < n - 2; i++) F[i] = k[0] * flux[i - 2] + k[1] * flux[i - 1] + k[2] * flux[i] + k[3] * flux[i + 1] + k[4] * flux[i + 2];
-                return { F, hopSec: hop / sr, n };
-            }
-            function interp(F, x) { const i = Math.floor(x); if (i < 0 || i + 1 >= F.length) return 0; const f = x - i; return F[i] * (1 - f) + F[i + 1] * f; }
-            async function coarseBpm(F, hopSec, setMsg) {
-                const n = F.length, maxLag = Math.ceil(3 * 60 / 60 / hopSec) + 3;
-                const acf = new Float32Array(maxLag + 1);
-                for (let L = 1; L <= maxLag; L++) {
-                    let s = 0; for (let i = 0; i + L < n; i++) s += F[i] * F[i + L];
-                    acf[L] = s / (n - L);
-                    if ((L & 31) === 0) { setMsg('テンポを推定中… ' + (40 + Math.round(L / maxLag * 20)) + '%'); await sleep(); }
-                }
-                let best = 0, bestB = 120; const cand = [];
-                for (let b = 60; b <= 240; b += 0.25) {
-                    const L = 60 / b / hopSec;
-                    const s = interp(acf, L) + 0.5 * interp(acf, 2 * L) + 0.33 * interp(acf, 3 * L);
-                    const w = Math.exp(-0.5 * Math.pow(Math.log2(b / 140) / 0.9, 2));   // 100〜200付近を優先
-                    cand.push([b, s * w]);
-                    if (s * w > best) { best = s * w; bestB = b; }
-                }
-                return bestB;
-            }
-            // 拍の等間隔グリッド(BPM=b)が、音の立ち上がりにどれだけ重なるか。位相は全探索
-            function gridScore(F, hopSec, b, t0, t1) {
-                const Pf = 60 / b / hopSec; let best = -1, bestPh = 0, K = 0;
-                for (let ph = 0; ph < Pf; ph += 0.5) {
-                    let s = 0, k = 0;
-                    for (let x = t0 + ph; x < t1; x += Pf) { s += interp(F, x); k++; }
-                    if (k > 0 && s / k > best) { best = s / k; bestPh = ph; K = k; }
-                }
-                return { score: best, phase: bestPh, K };
-            }
-            async function refine(F, hopSec, b0, t0, t1, setMsg, label, pct0, pct1) {
-                const lo = b0 * 0.988, hi = b0 * 1.012, step = 0.01, N = Math.round((hi - lo) / step);
-                const curve = [];
-                for (let i = 0; i <= N; i++) {
-                    const b = lo + i * step; const g = gridScore(F, hopSec, b, t0, t1);
-                    curve.push({ b, s: g.score, ph: g.phase });
-                    if (i % 12 === 0) { setMsg(label + ' ' + Math.round(pct0 + (pct1 - pct0) * i / N) + '%'); await sleep(); }
-                }
-                // 3点平均でならしてから最大点を採る
-                const sm = curve.map((c, i) => i === 0 || i === curve.length - 1 ? c.s : (curve[i - 1].s + c.s + curve[i + 1].s) / 3);
-                let bi = 1, bv = -1;
-                for (let i = 1; i < sm.length - 1; i++) if (sm[i] > bv) { bv = sm[i]; bi = i; }
-                const d2 = sm[bi - 1] - 2 * sm[bi] + sm[bi + 1];
-                const off = d2 < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (sm[bi - 1] - sm[bi + 1]) / d2)) : 0;   // 放物線で山の頂点を求め、刻み(0.01)より細かく推定する
-                const sorted = curve.map(c => c.s).sort((a, c) => a - c), med = sorted[sorted.length >> 1] || 1e-9;
-                return { bpm: lo + (bi + off) * step, phaseMs: curve[bi].ph * hopSec * 1000, conf: bv / med };
-            }
-            async function analyze(setMsg) {
-                const buf = await getBuffer(setMsg);
-                const { F, hopSec, n } = await buildFlux(buf, setMsg);
-                const b0 = await coarseBpm(F, hopSec, setMsg);
-                const all = await refine(F, hopSec, b0, 0, n - 2, setMsg, '全体を精密測定中…', 60, 80);
-                const a = Math.floor(n * 0.4), z = Math.floor(n * 0.6);
-                const first = await refine(F, hopSec, all.bpm, 0, a, setMsg, '前半を測定中…', 80, 90);
-                const last = await refine(F, hopSec, all.bpm, z, n - 2, setMsg, '後半を測定中…', 90, 100);
-                // 拍の取り違え(半分・倍)を避けるため、まず90〜180の範囲に換算する（譜面のBPMが分かっているときは、表示時にそれに最も近い倍率へ換算し直す）
-                let f = 1; while (all.bpm * f < 90) f *= 2; while (all.bpm * f >= 180) f /= 2;
-                return { bpm: all.bpm * f, conf: all.conf, first: first.bpm * f, last: last.bpm * f, dur: buf.duration };
-            }
-            // ---- 測定したBPMをTJAのBPMに書き換える ----
-            const WRITE_BTN = '<button type="button" class="bpm-write" data-bpm="{B}" style="margin-top:6px;padding:7px 10px;border-radius:8px;border:1px solid #6fd08c;background:#1f5a3a;color:#fff;cursor:pointer;font-size:13px;">TJAのBPMを {B} に書き換える</button>';
-            function writeBtn(m, cb) { return (cb && Math.abs(m / cb - 1) <= 0.03 && Math.abs(m - cb) >= 0.000005) ? WRITE_BTN.replace(/\{B\}/g, m.toFixed(5)) : ''; }
-            async function writeBpmToTja(newBpm) {
-                if (isGameRunning) return;
-                if (!osz_zip || osz_beatmaps.length === 0) { alert('先に譜面を選択してください。'); return; }
-                const curBm = osz_beatmaps[parseInt(dom.beatmapSelector.value, 10)];
-                if (!curBm) { alert('先に譜面を選択してください。'); return; }
-                const path = curBm.name, entry = osz_zip.file(path);
-                if (!entry) { alert('TJAが見つかりませんでした。'); return; }
-                const text = decodeTjaContent(await entry.async('uint8array')), crlf = /\r\n/.test(text), nl = crlf ? '\r\n' : '\n';
-                const lines = text.split(/\r?\n/);
-                let end = lines.findIndex(l => /^\s*(COURSE|#START)\s*:?/i.test(l)); if (end < 0) end = lines.length;
-                let bi = -1; for (let i = 0; i < end; i++) if (/^\s*BPM\s*:/i.test(lines[i])) { bi = i; break; }
-                const oldBpm = bi >= 0 ? (parseFloat(lines[bi].replace(/^\s*BPM\s*:/i, '')) || 120) : 120;
-                const k = newBpm / oldBpm;
-                const hasChange = lines.some(l => /^\s*#BPMCHANGE\s+/i.test(l));
-                let msg = 'TJAのBPMを ' + oldBpm + ' → ' + newBpm.toFixed(5) + ' に書き換えます。' + (hasChange ? '\n(#BPMCHANGE の値も同じ比率で書き換えます)' : '') + '\nよろしいですか?';
-                if (!confirm(msg)) return;
-                if (bi >= 0) lines[bi] = 'BPM:' + newBpm.toFixed(5);
-                else { let at = -1; for (let i = 0; i < end; i++) if (/^\s*OFFSET\s*:/i.test(lines[i])) { at = i; break; } lines.splice(at + 1, 0, 'BPM:' + newBpm.toFixed(5)); }
-                for (let i = 0; i < lines.length; i++) {
-                    const m = lines[i].match(/^(\s*#BPMCHANGE\s+)([-+]?\d*\.?\d+)(.*)$/i);
-                    if (m) lines[i] = m[1] + (parseFloat(m[2]) * k).toFixed(5) + m[3];
-                }
-                const newText = lines.join(nl);
-                const keepOptText = dom.beatmapSelector.selectedIndex >= 0 ? dom.beatmapSelector.options[dom.beatmapSelector.selectedIndex].text : '';
-                try {
-                    osz_zip.file(path, tjaTextToBlob(newText, crlf));
-                    if (currentSongId && confirm('保存済み譜面にも反映しますか?(次回以降もこのBPMになります)')) {
-                        try {
-                            let blob; try { blob = await osz_zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 } }); }
-                            catch (e1) { blob = await osz_zip.generateAsync({ type: 'blob', compression: 'STORE' }); }
-                            const meta = extractTjaMeta(newText);
-                            await db.updateSongBlob(currentSongId, blob, meta.title, meta.artist);
-                            const keepId = currentSongId;
-                            try { await loadSavedSongsList(); dom.savedSongsList.value = keepId; } catch (e3) {}
-                            currentSongId = keepId;
-                        } catch (e2) { alert('保存済み譜面への反映に失敗しました。今開いている譜面には反映します。\n(' + (e2 && e2.message || e2) + ')'); }
-                    }
-                    await processOszBlob(null, osz_zip);
-                    const same = Array.from(dom.beatmapSelector.options).find(o => o.value !== '' && o.text === keepOptText);
-                    if (same) { dom.beatmapSelector.value = same.value; await handleBeatmapSelection(); }
-                    lastSrc = null; autoFailedSrc = null;   // 書き換え後の譜面で、測定し直す
-                } catch (err) { console.error(err); alert('BPMの書き換えに失敗しました。\n(' + (err && err.message || err) + ')'); }
-            }
-            document.addEventListener('click', e => {
-                const b = e.target && e.target.closest && e.target.closest('.bpm-write');
-                if (b) { e.preventDefault(); writeBpmToTja(parseFloat(b.dataset.bpm)); }
-            }, true);
-            // ---- 表示 ----
-            function chartBpm() { return (typeof chartBaseBPM === 'number' && chartBaseBPM > 0) ? chartBaseBPM : null; }
-            function pickOctave(b, ref) { if (!ref) return b; let best = b; for (const c of [b / 4, b / 2, b, b * 2, b * 4]) if (Math.abs(c - ref) < Math.abs(best - ref)) best = c; return best; }
-            function compareHtml(measured, dur) {
-                const cb = chartBpm();
-                if (!cb || !(measured > 0)) return '';
-                const m = pickOctave(measured, cb), ratio = cb / m, pct = (ratio - 1) * 100;
-                const endMs = dur ? dur * 1000 * (ratio - 1) : null;
-                let h = '譜面のBPM: <b>' + fmt(cb, 5) + '</b> ／ 測定BPM: <b>' + fmt(m, 5) + '</b> ／ 差: <b>' + sgn(pct, 3) + '%</b>';
-                if (Math.abs(pct) > 3) h += '<br>譜面のBPMと3%以上違います。拍の取り違えや、叩き方のブレの可能性があります(曲全体のずれの計算は省略)。';
-                else if (endMs !== null) {
-                    const ab = Math.abs(endMs);
-                    h += '<br>' + (ab < 15 ? '曲の最後までのずれは約' + fmt(ab, 0) + 'msで、ほぼ一致しています。'
-                        : '曲の最後で、ノーツが曲より約<b>' + fmt(ab, 0) + 'ms ' + (endMs > 0 ? '先に来ます' : '遅れて来ます') + '</b>。譜面の BPM: を <b>' + fmt(m, 5) + '</b> にすると合います。');
-                }
-                return h;
-            }
-            function render() {
-                if (!panel) return;
-                const $ = s => panel.querySelector(s);
-                const cb = chartBpm();
-                $('#bpmm-chart').textContent = cb ? fmt(cb, 5) : '(譜面未選択)';
-                const r = lastResult;
-                if (r) {
-                    const m0 = pickOctave(r.bpm, cb), q = m0 / r.bpm, drift = Math.abs(r.first - r.last) / r.bpm * 100;
-                    let html = '<div class="bpmm-big">' + fmt(m0, 5) + ' <small>BPM</small></div>' +
-                        '前半: ' + fmt(r.first * q, 5) + ' ／ 後半: ' + fmt(r.last * q, 5) + (drift > 0.05 ? ' <span style="color:#ffd36b">(曲の途中でテンポが変わっている可能性)</span>' : '') +
-                        '<br>候補: ' + fmt(m0 / 2, 5) + ' / ' + fmt(m0 * 2, 5) + '(拍の取り違えで半分・倍になることがあります' + (cb ? '。譜面のBPMに近い倍率で表示しています' : '') + ')' +
-                        '<br>信頼度: ' + (r.conf > 1.6 ? '高' : r.conf > 1.25 ? '中' : '低(タップ測定も試してください)') +
-                        '<div class="bpmm-cmp">' + compareHtml(r.bpm, r.dur) + '</div>' + writeBtn(m0, cb);
-                    $('#bpmm-auto-result').innerHTML = html;
-                }
-                if (taps.length >= 2) {
-                    const t = taps, n = t.length;
-                    // 回帰直線(叩いた番号→時刻)の傾き＝1拍の長さ。1回ごとのブレに強い
-                    let sx = 0, sy = 0, sxx = 0, sxy = 0;
-                    for (let i = 0; i < n; i++) { sx += i; sy += t[i]; sxx += i * i; sxy += i * t[i]; }
-                    const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), bpm = 60000 / slope;
-                    $('#bpmm-tap-result').innerHTML = '<div class="bpmm-big">' + fmt(bpm, 5) + ' <small>BPM</small></div>' + n + '回(' + (n < 8 ? '8回以上で安定します' : '十分です') + ')' +
-                        '<div class="bpmm-cmp">' + compareHtml(bpm, lastResult ? lastResult.dur : (dom.audioPlayer && isFinite(dom.audioPlayer.duration) ? dom.audioPlayer.duration : 0)) + '</div>';
-                } else $('#bpmm-tap-result').textContent = '曲に合わせて叩いてください(スペースキーも可)';
-            }
-            function tap() {
-                const now = performance.now();
-                if (taps.length && now - taps[taps.length - 1] > 3000) taps = [];
-                taps.push(now); if (taps.length > 64) taps.shift();
-                render();
-            }
-            function onKey(e) {
-                if (!panel) return;
-                if (e.target && e.target.closest && e.target.closest('input,textarea,select')) return;
-                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-                else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) tap(); }
-                else e.stopPropagation();   // 測定中はゲームのキー操作を無効にする
-            }
-            function close() { if (!panel) return; window.removeEventListener('keydown', onKey, true); panel.remove(); panel = null; }
-            function open() {
-                if (panel) return;
-                panel = document.createElement('div');
-                panel.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-family:sans-serif;';
-                panel.innerHTML = '<style>.bpmm-box{background:#1b2238;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:18px 20px;width:min(560px,92vw);max-height:90vh;overflow:auto;font-size:14px;line-height:1.6}' +
-                    '.bpmm-box h3{margin:0 0 6px;font-size:17px}.bpmm-box section{border-top:1px solid rgba(255,255,255,.2);margin-top:12px;padding-top:10px}' +
-                    '.bpmm-big{font-size:30px;font-weight:bold}.bpmm-big small{font-size:14px;font-weight:normal}.bpmm-cmp{margin-top:6px;color:#bfe3ff}' +
-                    '.bpmm-box button{padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:#2b3556;color:#fff;cursor:pointer;font-size:14px}.bpmm-box button:disabled{opacity:.5}</style>' +
-                    '<div class="bpmm-box"><h3>曲のBPM測定</h3><div>譜面のBPM: <b id="bpmm-chart"></b></div>' +
-                    '<section><b>① 自動測定</b>(選択中の曲の音声を解析)<br><button id="bpmm-run">測定する</button> <span id="bpmm-msg"></span><div id="bpmm-auto-result" style="margin-top:8px"></div></section>' +
-                    '<section><b>② タップ測定</b>(曲に合わせて拍を叩く。スペースキーも可)<br><button id="bpmm-tap" style="min-width:140px;padding:14px">TAP</button> <button id="bpmm-reset">リセット</button><div id="bpmm-tap-result" style="margin-top:8px"></div></section>' +
-                    '<div style="text-align:right;margin-top:14px"><button id="bpmm-close">閉じる</button></div></div>';
-                (document.fullscreenElement || document.body).appendChild(panel);
-                panel.addEventListener('click', e => { if (e.target === panel) close(); });
-                panel.querySelector('#bpmm-close').onclick = close;
-                panel.querySelector('#bpmm-tap').onpointerdown = e => { e.preventDefault(); tap(); };
-                panel.querySelector('#bpmm-reset').onclick = () => { taps = []; render(); };
-                panel.querySelector('#bpmm-run').onclick = async () => {
-                    if (running) return; running = true;
-                    const btn = panel.querySelector('#bpmm-run'), msg = panel.querySelector('#bpmm-msg'); btn.disabled = true;
-                    const setMsg = t => { if (panel) msg.textContent = t; };
-                    try { lastResult = await analyze(setMsg); lastSrc = audioSrc; setMsg('完了'); }
-                    catch (err) { setMsg('失敗: ' + (err && err.message ? err.message : err)); }
-                    running = false; if (panel) { btn.disabled = false; render(); }
-                };
-                window.addEventListener('keydown', onKey, true);
-                render();
-            }
-            document.getElementById('bpm-meter-open').addEventListener('click', open);
-
-            // ---- 自動測定：曲を選ぶと、プレイ中以外のときに自動で測り、設定欄に結果を出す ----
-            const lineEl = grp.querySelector('#bpm-auto-line');
-            function lineText() {
-                if (!audioSrc) return '曲を選ぶと、BPMを自動で測定します';
-                if (autoBusy) return 'BPM測定中… ' + autoMsg;
-                if (autoFailedSrc === audioSrc) return 'BPMを測定できませんでした';
-                if (!lastResult || lastSrc !== audioSrc) return 'BPM測定の待機中…';
-                const r = lastResult, cb = chartBpm(), m = pickOctave(r.bpm, cb);
-                let t = '測定BPM <b>' + fmt(m, 5) + '</b>';
-                if (cb) {
-                    const ratio = cb / m, pct = (ratio - 1) * 100, endMs = r.dur * 1000 * (ratio - 1);
-                    t += '(譜面 ' + fmt(cb, 5) + '・差 ' + sgn(pct, 2) + '%)';
-                    if (Math.abs(pct) <= 3 && Math.abs(endMs) >= 15) t += '<br>曲の最後で、ノーツが約' + fmt(Math.abs(endMs), 0) + 'ms' + (endMs > 0 ? '先' : '遅れ');
-                    t += writeBtn(m, cb);
-                }
-                return t;
-            }
-            function refreshLine() { const h = lineText(); if (lineEl.dataset.h !== h) { lineEl.dataset.h = h; lineEl.innerHTML = h; } if (panel) render(); }
-            async function autoTick() {
-                try {
-                    if (audioSrc && !autoBusy && !running && lastSrc !== audioSrc && autoFailedSrc !== audioSrc
-                        && !isGameRunning && !isStartingGame && !startLoadingActive) {
-                        autoBusy = true; const src = audioSrc; refreshLine();
-                        try { const r = await analyze(t => { autoMsg = t.replace(/^.*?(\d+%)$/, '$1'); }); if (src === audioSrc) { lastResult = r; lastSrc = src; } else autoFailedSrc = null; }
-                        catch (e) { autoFailedSrc = src; }
-                        autoBusy = false;
-                    }
-                } catch (e) { autoBusy = false; }
-                refreshLine();
-            }
-            setInterval(autoTick, 1000);
-            refreshLine();
-            // ===================== OFFSET自動測定 =====================
-            // 曲を選ぶと、BPM測定のあとに自動で「TJAのOFFSETが何ms合っていないか」を測り、設定欄に結果を出す。
-            // 譜面のノーツの時刻と、音声の打楽器の立ち上がり(BPM測定と同じ解析結果)を重ね、いちばんよく合うずれ量を探す。
-            // 結果は「TJAのOFFSETを X に書き換える」ボタンでTJA本体に書き込める(詳細ボタンの画面では値を直してから書き込める)。
-            // ※ 先にBPMを合わせてから測るほうが正確(BPMがずれていると、曲の途中でずれが変わるため)。
-            const OFF_RANGE_MS = 3000;       // 探すずれの範囲(±ms)
-            const OFF_ONSET_LAG_HOPS = 2;    // 解析の遅れの補正(ステップ数・1ステップ≒3ms)。クリック音の合成データで検証して決めた値
-            const OFF_APPLY_MIN_MS = 3;      // これ未満のずれは「ほぼ一致」とみなす
-            let fluxCache = null;            // BPM測定で作った解析結果を使い回す(音声を2回解析しない)
-            const origBuildFlux = buildFlux; buildFlux = async function (buf, setMsg) {
-                const key = audioSrc + '|' + buf.length + '|' + buf.sampleRate;
-                if (fluxCache && fluxCache.key === key) return fluxCache.val;
-                const val = await origBuildFlux(buf, setMsg); fluxCache = { key, val }; return val;
-            };
-            let offResult = null, offBusy = false, offKey = null, offErr = '', offPanel = null;
-            const offFmt = (sec) => (isFinite(sec) ? (Math.round(sec * 1000) / 1000).toFixed(3) : '-');
-            const offCurBm = () => { try { return (osz_beatmaps && osz_beatmaps[parseInt(dom.beatmapSelector.value, 10)]) || null; } catch (e) { return null; } };
-            const offCurSec = () => { const bm = offCurBm(); return bm && bm.info ? resolveTjaOffsetSec(bm.info) : 0; };
-            function offNoteTimes() {
-                if (typeof hitObjects === 'undefined' || !hitObjects) return [];
-                const isNote = n => (n.type === 'don' || n.type === 'katsu') && isFinite(n.time);
-                let ns = hitObjects.filter(n => isNote(n) && (n.branch === undefined || n.branch === 'C' || n.branch === 'N'));
-                if (ns.length < 16) ns = hitObjects.filter(isNote);
-                return ns.map(n => n.time).sort((a, b) => a - b);
-            }
-            function offKeyNow() {
-                const t = offNoteTimes(); if (!t.length) return null;
-                return [audioSrc, dom.beatmapSelector.value, t.length, Math.round(t[0]), Math.round(t[t.length - 1]), offCurSec()].join('|');
-            }
-            // ノーツ時刻を d(ms) ずらしたとき、音の立ち上がりにどれだけ重なるか(平均)
-            function offScore(F, hopMs, times, d, cap) {
-                const inv = 1 / hopMs, sh = d * inv - OFF_ONSET_LAG_HOPS; let s = 0;
-                for (let i = 0; i < times.length; i++) { const v = interp(F, times[i] * inv + sh); s += v > cap ? cap : v; }
-                return s / times.length;
-            }
-            // lo〜hi(ms)を1ステップ刻みで探し、最大点の周りを0.25ms刻みで詰める。上位の候補(40ms以上離れたもの)も返す
-            function offBest(F, hopMs, times, cap, lo, hi) {
-                const ds = [], ss = [];
-                for (let d = lo; d <= hi; d += hopMs) { ds.push(d); ss.push(offScore(F, hopMs, times, d, cap)); }
-                let bi = 0; for (let i = 1; i < ss.length; i++) if (ss[i] > ss[bi]) bi = i;
-                let mean = 0; for (const v of ss) mean += v; mean /= ss.length || 1;
-                const peaks = [];
-                for (let i = 1; i < ss.length - 1; i++) if (ss[i] >= ss[i - 1] && ss[i] > ss[i + 1]) peaks.push(i);
-                peaks.sort((a, b) => ss[b] - ss[a]);
-                const picked = [];
-                for (const p of peaks) { if (picked.every(q => Math.abs(ds[p] - ds[q]) >= 40)) picked.push(p); if (picked.length >= 3) break; }
-                const fine = (center) => {
-                    const xs = [], ys = [];
-                    for (let d = center - hopMs; d <= center + hopMs + 1e-9; d += 0.25) { xs.push(d); ys.push(offScore(F, hopMs, times, d, cap)); }
-                    const sm = ys.map((v, i) => { let a = 0, k = 0; for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < ys.length) { a += ys[j]; k++; } return a / k; });
-                    let b = 0; for (let i = 1; i < sm.length; i++) if (sm[i] > sm[b]) b = i;
-                    return { d: xs[b], s: sm[b] };
-                };
-                const best = fine(ds[bi]);
-                const second = picked.filter(p => Math.abs(ds[p] - ds[bi]) >= 40).map(p => ({ d: ds[p], s: ss[p] }));
-                const sec = second.length ? second[0].s : mean;
-                return { d: best.d, peak: best.s, mean, conf: best.s / (mean || 1e-9), uniq: best.s / (sec || 1e-9), alts: second.map(a => ({ d: fine(a.d).d, ratio: a.s / (ss[bi] || 1e-9) })) };
-            }
-            function offLevel(r) { return (r.uniq > 1.25 && r.conf > 1.6) ? 2 : (r.uniq > 1.1 && r.conf > 1.3) ? 1 : 0; }   // 2=高 1=中 0=低
-            // timesIn / range / relBaseMs は動画OFFSET測定用(省略時は通常のOFFSET測定)。relBaseMs＝「1小節目の頭」を音声の何msに置いているか(ずれの傾き計算用)
-            function offMeasure(fx, timesIn, range, relBaseMs) {
-                const times = timesIn || offNoteTimes();
-                if (times.length < 16) throw new Error('音符が少なくて測定できません');
-                const F = fx.F, hopMs = fx.hopSec * 1000, R = range || OFF_RANGE_MS;
-                const sorted = Float32Array.from(F).sort(); const cap = sorted[Math.floor(sorted.length * 0.97)] || 1e-9;
-                const all = offBest(F, hopMs, times, cap, -R, R);
-                const q = Math.max(8, Math.floor(times.length / 4));
-                const first = times.slice(0, q), last = times.slice(-q);
-                const f1 = offBest(F, hopMs, first, cap, -R, R), f2 = offBest(F, hopMs, last, cap, -R, R);
-                const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
-                const curSec = offCurSec();
-                let d = all.d, mode = 'all', main = all;
-                const drift = f2.d - f1.d;
-                if (Math.abs(drift) > 12 && offLevel(f1) >= 1 && offLevel(f2) >= 1) {
-                    // 曲の途中でずれ量が変わっている＝BPMのずれ。1小節目の位置(OFFSET)は、ずれの直線を曲頭まで延ばした値にする
-                    const t1 = mean(first), t2 = mean(last), t1r = t1 + (relBaseMs === undefined ? curSec * 1000 : relBaseMs);
-                    d = f1.d - drift * t1r / (t2 - t1); mode = 'drift'; main = f1;
-                }
-                return { d, mode, level: offLevel(main), conf: main.conf, uniq: main.uniq, alts: all.alts, first: f1.d, last: f2.d, drift, curSec, newSec: curSec - d / 1000, n: times.length };
-            }
-            async function offRun(force) {
-                if (offBusy) return; const key = offKeyNow(); if (!key) return;
-                if (!force && key === offKey) return;
-                offBusy = true; offErr = ''; refreshOffLine();
-                try {
-                    let fx = (fluxCache && fluxCache.key.indexOf(audioSrc + '|') === 0) ? fluxCache.val : null;
-                    if (!fx) { const noop = () => {}; const buf = await getBuffer(noop); fx = await buildFlux(buf, noop); }
-                    await sleep();
-                    if (offKeyNow() !== key) { offBusy = false; return; }   // 測っている間に曲が変わった
-                    offResult = offMeasure(fx); offResult.key = key;
-                } catch (e) { offResult = null; offErr = (e && e.message) ? e.message : String(e); }
-                offKey = key; offBusy = false; refreshOffLine();
-            }
-            // ---- 測定したOFFSETをTJAに書き込む ----
-            // OFFSETを (新しい値 − 今使われている値) だけ動かす。MOVIENOTESOFFSETが書かれている譜面は、同じ量だけそちらも動かす(コースごとの値も同じ曲なので同じ量)
-            async function writeOffsetToTja(newSec, target) {
-                if (isGameRunning) return;
-                if (!isFinite(newSec)) { alert('OFFSETの値が正しくありません。'); return; }
-                if (!osz_zip || osz_beatmaps.length === 0) { alert('先に譜面を選択してください。'); return; }
-                const curBm = offCurBm();
-                if (!curBm) { alert('先に譜面を選択してください。'); return; }
-                const path = curBm.name, entry = osz_zip.file(path);
-                if (!entry) { alert('TJAが見つかりませんでした。'); return; }
-                const curSec = resolveTjaOffsetSec(curBm.info), delta = newSec - curSec;
-                if (Math.abs(delta) < 0.0000005) { alert('今のOFFSETと同じ値です。'); return; }
-                const text = decodeTjaContent(await entry.async('uint8array')), crlf = /\r\n/.test(text), nl = crlf ? '\r\n' : '\n';
-                const lines = text.split(/\r?\n/);
-                const shiftVal = (rest) => {
-                    const mm = rest.match(/^(\s*)([-+]?\d*\.?\d+)(.*)$/);
-                    if (mm) return mm[1] + (parseFloat(mm[2]) + delta).toFixed(3) + mm[3];
-                    return ((parseOffsetNum(rest) || 0) + delta).toFixed(3);
-                };
-                // target: 'offset'=通常のOFFSETだけ / 'mn'=MOVIENOTESOFFSETだけ / 'both'=両方 (未指定は、MOVIENOTESOFFSETがある譜面は両方・無い譜面はOFFSETだけ)
-                if (target !== 'offset' && target !== 'mn' && target !== 'both') target = curBm.info.movienotesoffsetSet ? 'both' : 'offset';
-                const wantOff = target !== 'mn', wantMn = target !== 'offset';
-                let changed = 0, hasOffset = false;
-                for (let i = 0; i < lines.length; i++) {
-                    const m = lines[i].match(/^(\s*(MOVIENOTESOFFSET|OFFSET)\s*:)(.*)$/i);
-                    if (!m) continue;
-                    const isOff = m[2].toUpperCase() === 'OFFSET';
-                    if (isOff) hasOffset = true;
-                    if (isOff ? !wantOff : !wantMn) continue;
-                    lines[i] = m[1] + shiftVal(m[3]); changed++;
-                }
-                const hasMn = lines.some(l => /^\s*MOVIENOTESOFFSET\s*:/i.test(l));
-                if (!hasMn && target === 'mn') {   // MOVIENOTESOFFSETの行が無い譜面は、新しく追加する(今使われているOFFSETの値が、そのまま出発点)
-                    let end = lines.findIndex(l => /^\s*(COURSE|#START)\s*:?/i.test(l)); if (end < 0) end = lines.length;
-                    let at = -1; for (let i = 0; i < end; i++) if (/^\s*OFFSET\s*:/i.test(lines[i])) { at = i; break; }
-                    if (at < 0) for (let i = 0; i < end; i++) if (/^\s*[A-Z0-9_]+\s*:/i.test(lines[i])) at = i;
-                    lines.splice(at + 1, 0, 'MOVIENOTESOFFSET:' + newSec.toFixed(3)); changed++;
-                }
-                if (!hasOffset && wantOff && (target === 'offset' || !curBm.info.movienotesoffsetSet)) {
-                    let end = lines.findIndex(l => /^\s*(COURSE|#START)\s*:?/i.test(l)); if (end < 0) end = lines.length;
-                    let at = -1; for (let i = 0; i < end; i++) if (/^\s*[A-Z0-9_]+\s*:/i.test(lines[i])) at = i;
-                    lines.splice(at + 1, 0, 'OFFSET:' + newSec.toFixed(3)); changed++;
-                }
-                const usesMn = !!curBm.info.movienotesoffsetSet;
-                const msg = 'TJAの' + (target === 'mn' ? 'MOVIENOTESOFFSET' : 'OFFSET') + 'を ' + offFmt(curSec) + ' → ' + offFmt(newSec) + ' に書き換えます。(ノーツが' + (delta > 0 ? '早く' : '遅く') + '流れます: ' + (delta > 0 ? '+' : '') + (delta * 1000).toFixed(1) + 'ms)' +
-                    '\n書き換える項目: ' + (target === 'both' ? 'OFFSET と MOVIENOTESOFFSET' : target === 'mn' ? 'MOVIENOTESOFFSET だけ' : 'OFFSET だけ') +
-                    (usesMn && target === 'offset' ? '\n(注意: この譜面は MOVIENOTESOFFSET が優先されるため、OFFSETだけ変えてもゲーム内の動きは変わりません)' : '') + '\nよろしいですか?';
-                if (changed === 0) { alert('書き換える行が見つかりませんでした。'); return; }
-                if (!confirm(msg)) return;
-                const newText = lines.join(nl);
-                const keepOptText = dom.beatmapSelector.selectedIndex >= 0 ? dom.beatmapSelector.options[dom.beatmapSelector.selectedIndex].text : '';
-                try {
-                    osz_zip.file(path, tjaTextToBlob(newText, crlf));
-                    if (currentSongId && confirm('保存済み譜面にも反映しますか?(次回以降もこのOFFSETになります)')) {
-                        try {
-                            let blob; try { blob = await osz_zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 } }); }
-                            catch (e1) { blob = await osz_zip.generateAsync({ type: 'blob', compression: 'STORE' }); }
-                            const meta = extractTjaMeta(newText);
-                            await db.updateSongBlob(currentSongId, blob, meta.title, meta.artist);
-                            const keepId = currentSongId;
-                            try { await loadSavedSongsList(); dom.savedSongsList.value = keepId; } catch (e3) {}
-                            currentSongId = keepId;
-                        } catch (e2) { alert('保存済み譜面への反映に失敗しました。今開いている譜面には反映します。\n(' + (e2 && e2.message || e2) + ')'); }
-                    }
-                    await processOszBlob(null, osz_zip);
-                    const same = Array.from(dom.beatmapSelector.options).find(o => o.value !== '' && o.text === keepOptText);
-                    if (same) { dom.beatmapSelector.value = same.value; await handleBeatmapSelection(); }
-                    offKey = null; offResult = null;   // 書き換え後の譜面で測り直す(ほぼ一致と出れば成功)
-                    refreshOffLine(); if (offPanel) offRender();
-                } catch (err) { console.error(err); alert('OFFSETの書き換えに失敗しました。\n(' + (err && err.message || err) + ')'); }
-            }
-            document.addEventListener('click', e => {
-                const b = e.target && e.target.closest && e.target.closest('.off-write');
-                if (b) { e.preventDefault(); writeOffsetToTja(parseFloat(b.dataset.off)); }
-            }, true);
-            // ---- 表示 ----
-            const OFF_LV = ['低(BPMを先に合わせるか、手動で確認してください)', '中', '高'];
-            const OFF_WRITE_BTN = '<button type="button" class="off-write" data-off="{V}" style="margin-top:6px;padding:7px 10px;border-radius:8px;border:1px solid #6fd08c;background:#1f5a3a;color:#fff;cursor:pointer;font-size:13px;">TJAのOFFSETを {V} に書き換える</button>';
-            const offGrp = document.createElement('div');
-            offGrp.className = 'control-group';
-            offGrp.innerHTML = '<label>曲のOFFSET測定</label><button type="button" id="off-meter-open" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:#2b3556;color:#fff;cursor:pointer;font-size:14px;">OFFSET測定(詳細)</button> <button type="button" id="vid-meter-open" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:#2b3556;color:#fff;cursor:pointer;font-size:14px;">動画用OFFSET(MOVIENOTES)測定</button><div id="off-auto-line" style="font-size:12px;line-height:1.5;opacity:.9"></div>';
-            grp.insertAdjacentElement('afterend', offGrp);
-            const offLineEl = offGrp.querySelector('#off-auto-line');
-            function offLineText() {
-                if (!audioSrc) return '曲を選ぶと、OFFSETを自動で測定します';
-                if (typeof danActive !== 'undefined' && danActive) return '段位譜面はOFFSETの自動測定の対象外です';
-                if (offBusy) return 'OFFSET測定中…';
-                if (offErr) return 'OFFSETを測定できませんでした(' + offErr + ')';
-                if (!offResult) return 'OFFSET測定の待機中…';
-                const r = offResult, ab = Math.abs(r.d);
-                let t = '現在のOFFSET <b>' + offFmt(r.curSec) + '</b> → 測定 <b>' + offFmt(r.newSec) + '</b>(ずれ ' + sgn(r.d, 1) + 'ms・信頼度 ' + OFF_LV[r.level].replace(/\(.*\)/, '') + ')';
-                if (ab < OFF_APPLY_MIN_MS) t += '<br>ほぼ一致しています';
-                else {
-                    if (r.mode === 'drift') t += '<br><span style="color:#ffd36b">曲の途中でずれが変わっています(BPMのずれ)。先にBPMを合わせてください</span>';
-                    t += (r.level >= 1 ? OFF_WRITE_BTN.replace(/\{V\}/g, offFmt(r.newSec)) : '<br>信頼度が低いため、詳細画面で確認してください');
-                }
-                return t;
-            }
-            function refreshOffLine() { const h = offLineText(); if (offLineEl.dataset.h !== h) { offLineEl.dataset.h = h; offLineEl.innerHTML = h; } if (offPanel) offRender(); }
-            function offRender() {
-                if (!offPanel) return;
-                const $ = s => offPanel.querySelector(s);
-                $('#offm-cur').textContent = audioSrc && offCurBm() ? offFmt(offCurSec()) + ' 秒' : '(譜面未選択)';
-                const box = $('#offm-result'), r = offResult;
-                if (offBusy) { box.textContent = '測定中…'; return; }
-                if (offErr) { box.textContent = '測定できませんでした: ' + offErr; return; }
-                if (!r) { box.textContent = '測定の待機中…(曲を選び、プレイ中でないときに自動で測ります)'; return; }
-                let html = '<div class="bpmm-big">' + offFmt(r.newSec) + ' <small>秒(推奨OFFSET)</small></div>' +
-                    'ずれ: <b>' + sgn(r.d, 1) + ' ms</b>(' + (Math.abs(r.d) < OFF_APPLY_MIN_MS ? 'ほぼ一致' : r.d > 0 ? '今のままだとノーツが音より早く流れます' : '今のままだとノーツが音より遅く流れます') + ')' +
-                    '<br>信頼度: ' + OFF_LV[r.level] + ' ／ 使った音符: ' + r.n + '個' +
-                    '<br>前半のずれ: ' + sgn(r.first, 1) + 'ms ／ 後半のずれ: ' + sgn(r.last, 1) + 'ms' +
-                    (r.mode === 'drift' ? '<br><span style="color:#ffd36b">前半と後半でずれが違います(BPMのずれ)。BPM測定で先にBPMを合わせると、より正確になります。いまの推奨値は、ずれを曲の頭まで延ばして求めています。</span>' : '');
-                if (r.alts && r.alts.length) html += '<br>別の候補: ' + r.alts.map(a => sgn(a.d, 1) + 'ms(一致度 ' + Math.round(a.ratio * 100) + '%)').join(' ／ ') + '<br><small>(拍やリズムが似た曲では、1拍ぶんずれた位置が候補に出ることがあります)</small>';
-                html += '<div style="margin-top:8px">書き込む値(秒): <input id="offm-val" type="number" step="0.001" value="' + offFmt(r.newSec) + '" style="width:110px;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,.4);background:#0f1426;color:#fff"> ' +
-                    '<button id="offm-write">TJAに書き込む</button>' +
-                    '<div style="margin-top:6px;font-size:13px">書き換える項目: ' +
-                    [['offset', 'OFFSET(通常)'], ['mn', 'MOVIENOTESOFFSET'], ['both', '両方']].map(o => '<label style="margin-right:10px;cursor:pointer"><input type="radio" name="offm-target" value="' + o[0] + '"' + (o[0] === (offCurBm() && offCurBm().info.movienotesoffsetSet ? 'both' : 'offset') ? ' checked' : '') + '> ' + o[1] + '</label>').join('') + '</div></div>';
-                box.innerHTML = html;
-                $('#offm-write').onclick = () => { const t = offPanel.querySelector('input[name=offm-target]:checked'); writeOffsetToTja(parseFloat($('#offm-val').value), t ? t.value : undefined); };
-            }
-            function offClose() { if (!offPanel) return; window.removeEventListener('keydown', offOnKey, true); offPanel.remove(); offPanel = null; }
-            function offOnKey(e) {
-                if (!offPanel) return;
-                if (e.target && e.target.closest && e.target.closest('input,textarea,select')) return;
-                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); offClose(); }
-                else e.stopPropagation();   // 測定画面を開いている間は、ゲームのキー操作を無効にする
-            }
-            function offOpen() {
-                if (offPanel) return;
-                offPanel = document.createElement('div');
-                offPanel.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-family:sans-serif;';
-                offPanel.innerHTML = '<style>.bpmm-box{background:#1b2238;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:18px 20px;width:min(560px,92vw);max-height:90vh;overflow:auto;font-size:14px;line-height:1.6}' +
-                    '.bpmm-box h3{margin:0 0 6px;font-size:17px}.bpmm-box section{border-top:1px solid rgba(255,255,255,.2);margin-top:12px;padding-top:10px}' +
-                    '.bpmm-big{font-size:30px;font-weight:bold}.bpmm-big small{font-size:14px;font-weight:normal}' +
-                    '.bpmm-box button{padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:#2b3556;color:#fff;cursor:pointer;font-size:14px}.bpmm-box button:disabled{opacity:.5}</style>' +
-                    '<div class="bpmm-box"><h3>曲のOFFSET測定</h3><div>今のTJAのOFFSET: <b id="offm-cur"></b></div>' +
-                    '<section><b>① 通常のOFFSET</b>(曲とノーツのずれ。譜面のノーツと、曲の音の立ち上がりを重ねて求めます)<br><button id="offm-run">測り直す</button><div id="offm-result" style="margin-top:8px"></div></section>' +
-                    '<section><b>② 動画用の MOVIENOTESOFFSET</b>(ノーツと動画の音のずれ。通常のOFFSETとは別に測ります)<br><button id="offm-vrun">動画を測定する</button> <span id="offm-vmsg"></span><div id="offm-vresult" style="margin-top:8px"></div></section>' +
-                    '<section style="font-size:12px;opacity:.85">・書き込むとTJAの OFFSET: の行が書き換わります(MOVIENOTESOFFSET があればそれも同じ量だけ動きます)。<br>・書き込み後に「ほぼ一致」と出れば成功です。<br>・BPMがずれている曲は、先にBPM測定でBPMを合わせてください。</section>' +
-                    '<div style="text-align:right;margin-top:14px"><button id="offm-close">閉じる</button></div></div>';
-                (document.fullscreenElement || document.body).appendChild(offPanel);
-                offPanel.addEventListener('click', e => { if (e.target === offPanel) offClose(); });
-                offPanel.querySelector('#offm-close').onclick = offClose;
-                offPanel.querySelector('#offm-vrun').onclick = vidRun;
-                offPanel.querySelector('#offm-run').onclick = () => { if (isGameRunning) return; offKey = null; offRun(true); };
-                window.addEventListener('keydown', offOnKey, true);
-                offRender(); vidRender();
-            }
-            // ===================== 動画OFFSET測定(通常のOFFSETとは別) =====================
-            // 通常のOFFSET＝「曲」と「ノーツ」のずれ(TJAのOFFSET)。動画OFFSET＝「動画」と「曲」のずれ(動画オフセット欄 / TJAのMOVIEOFFSET)。
-            // 動画の音声と曲の音声の「音の立ち上がり」を重ねて、動画を何ms動かせば曲に合うかを求める(動画に音声が入っていない場合は測れない)。
-            // 動画の読み込みは重いので、自動では測らず、ボタンを押したときだけ測る。
-            const VID_GRID_MS = 3, VID_COARSE_K = 4, VID_RANGE_MS = 20000;
-            let vidResult = null, vidBusy = false;
-            function vidResample(fx) {
-                const stepIdx = VID_GRID_MS / (fx.hopSec * 1000), n = Math.floor((fx.F.length - 2) / stepIdx), out = new Float32Array(n);
-                for (let i = 0; i < n; i++) out[i] = interp(fx.F, i * stepIdx);
-                let m = 0; for (let i = 0; i < n; i++) m += out[i]; m /= n || 1;
-                for (let i = 0; i < n; i++) out[i] -= m;   // 平均を引いて、全体の音量の違いに左右されないようにする
-                return out;
-            }
-            function vidPrefix(a) { const P = new Float64Array(a.length + 1); for (let i = 0; i < a.length; i++) P[i + 1] = P[i] + a[i] * a[i]; return P; }
-            // 曲(A)の位置 i と、動画(B)の位置 i-L を重ねたときの相関(−1〜1)。重なりが短すぎるときは -1。lo〜hi は曲側の範囲(省略で全体)
-            function vidCorrAt(S, L, lo, hi, minOv) {
-                const i0 = Math.max(0, L, lo === undefined ? 0 : lo), i1 = Math.min(S.A.length, S.B.length + L, hi === undefined ? Infinity : hi);
-                if (i1 - i0 < (minOv === undefined ? S.minOv : minOv)) return -1;
-                let sum = 0; const A = S.A, B = S.B;
-                for (let i = i0; i < i1; i++) sum += A[i] * B[i - L];
-                const den = Math.sqrt((S.PA[i1] - S.PA[i0]) * (S.PB[i1 - L] - S.PB[i0 - L]));
-                return den > 0 ? sum / den : -1;
-            }
-            function vidDecimate(a, k) { const n = Math.floor(a.length / k), o = new Float32Array(n); for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < k; j++) s += a[i * k + j]; o[i] = s; } return o; }
-            function vidMake(A, B, minSec, h) { return { A, B, PA: vidPrefix(A), PB: vidPrefix(B), minOv: Math.min(Math.min(A.length, B.length) * 0.5, minSec * 1000 / h) }; }
-            // 音の「密度」(約0.6秒の平均)。拍の位相に左右されず、曲の盛り上がり・静かな部分の並びだけを見る。拍が規則的な曲で「1拍ずれ」を選んでしまうのを防ぐ
-            function vidDensity(a, k) {
-                const w = 200, P = new Float64Array(a.length + 1); for (let i = 0; i < a.length; i++) P[i + 1] = P[i] + Math.abs(a[i]);
-                const n = Math.floor(a.length / k), o = new Float32Array(n); let m = 0;
-                for (let i = 0; i < n; i++) { const c = i * k, l = Math.max(0, c - w / 2), r = Math.min(a.length, c + w / 2); o[i] = (P[r] - P[l]) / Math.max(1, r - l); m += o[i]; }
-                m /= n || 1; for (let i = 0; i < n; i++) o[i] -= m;
-                return o;
-            }
-            async function vidMeasure(fxSong, fxVideo, setMsg) {
-                const A = vidResample(fxSong), B = vidResample(fxVideo), k = VID_COARSE_K, h = VID_GRID_MS, KD = 20;
-                const fine = vidMake(A, B, 20, h);
-                const Ad = vidDecimate(A, k), Bd = vidDecimate(B, k), coarse = vidMake(Ad, Bd, 20, h * k);
-                const dens = vidMake(vidDensity(A, KD), vidDensity(B, KD), 20, h * KD);
-                const R = Math.round(VID_RANGE_MS / (h * k)), rs = [], rd = [];
-                for (let L = -R; L <= R; L++) {
-                    rs.push(vidCorrAt(coarse, L));
-                    rd.push(vidCorrAt(dens, Math.round(L * k / KD)));
-                    if ((L & 255) === 0) { setMsg('動画と曲を照らし合わせ中…'); await sleep(); }
-                }
-                // 音の立ち上がりの相関(細かい位置を決める)と、音の密度の相関(どの拍かを決める)を足して、いちばん合う位置を選ぶ
-                const idx = rs.map((r, i) => i).sort((a, b) => rs[b] - rs[a]);
-                const picks = [];
-                for (const i of idx) { if (rs[i] < 0) break; if (picks.every(p => Math.abs(p - i) * h * k >= 100)) picks.push(i); if (picks.length >= 12) break; }
-                if (!picks.length) throw new Error('動画と曲の重なりが短すぎて測定できません');
-                const refineAt = (i) => {
-                    const c = (i - R) * k; let bestL = c, bestR = -2;
-                    for (let L = c - k * 2; L <= c + k * 2; L++) { const r = vidCorrAt(fine, L); if (r > bestR) { bestR = r; bestL = L; } }
-                    const r0 = vidCorrAt(fine, bestL - 1), r2 = vidCorrAt(fine, bestL + 1), d2 = r0 - 2 * bestR + r2;
-                    const off = d2 < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (r0 - r2) / d2)) : 0;   // 放物線の頂点で、刻み(3ms)より細かく求める
-                    const rdn = Math.max(rd[i - 1] === undefined ? -1 : rd[i - 1], rd[i], rd[i + 1] === undefined ? -1 : rd[i + 1]);
-                    return { L: bestL, T: (bestL + off) * h, r: bestR, rd: rdn, score: bestR + Math.max(0, rdn) };
-                };
-                const res = picks.map(refineAt).sort((a, b) => b.score - a.score);
-                const best = res[0], second = res[1];
-                const uniq = second ? best.score / Math.max(second.score, 1e-6) : 99;
-                // 前半・後半でずれが違わないか(動画の速さが曲とわずかに違うと、曲の途中でずれが変わる)
-                const segs = [];
-                const lo = Math.max(0, best.L), hi = Math.min(A.length, B.length + best.L), third = Math.floor((hi - lo) / 3);
-                for (const [s0, s1] of [[lo, lo + third], [hi - third, hi]]) {
-                    let bL = best.L, bR = -2;
-                    for (let L = best.L - 30; L <= best.L + 30; L++) { const r = vidCorrAt(fine, L, s0, s1, 1000 / h); if (r > bR) { bR = r; bL = L; } }
-                    segs.push({ T: bL * h, r: bR });
-                }
-                const drift = segs[1].T - segs[0].T;
-                const level = (best.r > 0.3 && best.rd > 0.2 && uniq > 1.2) ? 2 : (best.r > 0.15 && uniq > 1.08) ? 1 : 0;
-                return { T: best.T, r: best.r, rd: best.rd, uniq, level, first: segs[0].T, last: segs[1].T, drift, alts: res.slice(1, 3).map(a => ({ T: a.T, r: a.r, rd: a.rd })) };
-            }
-            async function vidGetBuffer(setMsg) {
-                const url = availableBackgrounds.video || (dom.backgroundVideo && dom.backgroundVideo.currentSrc);
-                if (!url) throw new Error('この譜面には動画がありません');
-                setMsg('動画を読み込み中…(動画が大きいと時間がかかります)');
-                const ab = await (await fetch(url)).arrayBuffer();
-                const Ctx = window.AudioContext || window.webkitAudioContext, tmp = new Ctx();
-                try { setMsg('動画の音声を読み取り中…'); return await tmp.decodeAudioData(ab); }
-                catch (e) { throw new Error('動画の音声を読み取れませんでした(音声が入っていない、または未対応の形式)'); }
-                finally { try { tmp.close(); } catch (e) {} }
-            }
-            const vidCurMovieOffsetMs = () => { const bm = offCurBm(); return ((bm && bm.info && bm.info.movieoffset) || 0) * 1000; };
-            const vidCurFieldMs = () => parseInt(dom.videoOffsetInput.value, 10) || 0;
-            async function vidRun() {
-                if (vidBusy || isGameRunning) return;
-                if (!audioSrc) { vidSet('先に曲(譜面)を選択してください'); return; }
-                vidBusy = true; vidResult = null; vidRender();
-                try {
-                    let fxS = (fluxCache && fluxCache.key.indexOf(audioSrc + '|') === 0) ? fluxCache.val : null;
-                    if (!fxS) { const bufS = await getBuffer(vidSet); fxS = await buildFlux(bufS, vidSet); }
-                    const bufV = await vidGetBuffer(vidSet);
-                    vidSet('動画の音声を解析中…');
-                    const fxV = await origBuildFlux(bufV, () => {});   // キャッシュを使わない(曲の解析結果を上書きしないため)
-                    vidResult = await vidMeasure(fxS, fxV, vidSet);
-                    vidResult.moMs = vidCurMovieOffsetMs(); vidResult.fieldMs = vidCurFieldMs();
-                    // ノーツと「動画の音」を直接合わせる測定。ゲーム中は、ノーツ(今のOFFSET/MOVIENOTESOFFSET込み)と動画の音がそのまま聞こえる位置関係になるので、体感に一番近い
-                    vidResult.notes = null;
-                    try {
-                        vidSet('ノーツと動画の音を照らし合わせ中…'); await sleep();
-                        const nt = offNoteTimes().map(t => t - vidResult.fieldMs + vidResult.moMs);   // ゲーム時間 → 動画の中の時間
-                        vidResult.notes = offMeasure(fxV, nt, VID_RANGE_MS, offCurSec() * 1000 + vidResult.fieldMs - vidResult.moMs);
-                    } catch (e) { vidResult.notesErr = (e && e.message) ? e.message : String(e); }
-                    // 参考として、曲との比較から求めた値(通常のOFFSETのずれも考慮する)。 動画オフセット = MOVIEOFFSET + 動画と曲のずれ − ノーツと曲のずれ
-                    vidResult.dOff = (offResult && offResult.level >= 1 && offResult.key === offKeyNow()) ? offResult.d : 0;
-                    vidSet('完了');
-                } catch (e) { vidResult = { error: (e && e.message) ? e.message : String(e) }; vidSet(''); }
-                vidBusy = false; vidRender();
-            }
-            function vidSet(t) { if (offPanel) { const el = offPanel.querySelector('#offm-vmsg'); if (el) el.textContent = t; } }
-            function vidRender() {
-                if (!offPanel) return;
-                const box = offPanel.querySelector('#offm-vresult'), btn = offPanel.querySelector('#offm-vrun'); if (!box) return;
-                btn.disabled = vidBusy;
-                const r = vidResult;
-                if (!r) { box.textContent = vidBusy ? '' : '「動画を測定する」を押してください(動画の音声が必要です)'; return; }
-                if (r.error) { box.textContent = '測定できませんでした: ' + r.error; return; }
-                // 動画は動かさず、ノーツ側(MOVIENOTESOFFSET)を動かして動画の音に合わせる。
-                // ① ノーツと動画の音を直接合わせる: 動画の音がノーツより d だけ遅れて鳴る → ノーツを d 遅らせる → 今のオフセットから d/1000 秒引く
-                // ② 参考(曲との比較): 曲に合うOFFSET + (動画と曲のずれ T) − 動画オフセット欄 + MOVIEOFFSET
-                const curE = offCurSec();
-                const n = (r.notes && r.notes.level >= 1) ? r.notes : null;
-                const recNotes = n ? curE - n.d / 1000 : null;
-                const recWave = (curE - r.dOff / 1000) + (r.T - r.fieldMs + r.moMs) / 1000;
-                const rec = recNotes !== null ? recNotes : recWave, level = n ? n.level : r.level;
-                const moveMs = (curE - rec) * 1000;   // ノーツを遅らせる量(+なら遅く)
-                const agree = recNotes !== null && Math.abs(recNotes - recWave) * 1000 <= 25;
-                let h = '<div class="bpmm-big">' + offFmt(rec) + ' <small>秒(推奨の MOVIENOTESOFFSET)</small></div>' +
-                    '今の値: ' + offFmt(curE) + ' 秒(' + (curBmHasMn() ? 'MOVIENOTESOFFSET' : 'OFFSET') + ') → ノーツを <b>' + sgn(moveMs, 1) + 'ms</b> ' + (Math.abs(moveMs) < 3 ? '(ほぼ一致)' : moveMs > 0 ? '遅らせます' : '早めます') +
-                    '<br>信頼度: ' + OFF_LV[level] + (recNotes !== null ? '(ノーツと動画の音を直接比べた結果)' : '(ノーツと動画の音では測れなかったため、曲との比較から求めた値)') +
-                    '<br><small>ノーツと動画の音: ' + (n ? sgn(n.d, 1) + 'ms(前半 ' + sgn(n.first, 0) + ' / 後半 ' + sgn(n.last, 0) + ')' : (r.notesErr ? r.notesErr : '信頼度が低く使えませんでした')) +
-                    '<br>動画と曲: ' + sgn(r.T, 1) + 'ms ／ ノーツと曲: ' + sgn(r.dOff, 1) + 'ms → 参考値 ' + offFmt(recWave) + ' 秒(一致度 ' + r.r.toFixed(2) + ' / 曲の流れ ' + r.rd.toFixed(2) + ')</small>';
-                if (recNotes !== null) h += '<br>' + (agree ? '<span style="color:#8fe3a8">2つの方法の結果が一致しています</span>' : '<span style="color:#ffd36b">2つの方法で結果が違います(' + offFmt(recNotes) + ' / ' + offFmt(recWave) + ')。ノーツ(OFFSET)が曲に合っているか、先に①で確認してください</span>');
-                const dr = n ? n.drift : r.drift;
-                if (Math.abs(dr) > 15) h += '<br><span style="color:#ffd36b">前半と後半でずれが違います(動画の速さが曲とわずかに違う、またはBPMのずれ)。1つのオフセットでは全体が合いません。</span>';
-                const alts = (r.notes && r.notes.alts) ? r.notes.alts.map(a => offFmt(curE - a.d / 1000)) : [];
-                if (alts.length) h += '<br><small>別の候補: ' + alts.join(' / ') + ' 秒(拍やリズムが似た曲では、1拍ぶんずれた位置が候補に出ることがあります)</small>';
-                h += '<div style="margin-top:8px"><button id="offm-vmn">TJAのMOVIENOTESOFFSETに書き込む</button></div>' +
-                    '<div style="margin-top:4px;font-size:12px;opacity:.85">・動画オフセット欄とMOVIEOFFSETは変えず、MOVIENOTESOFFSET(ノーツ側)だけを書き換えます。通常のOFFSET(曲に合わせた値)はそのままです。<br>・書き込み後にもう一度測って「ほぼ一致」になれば合っています。</div>';
-                box.innerHTML = h;
-                box.querySelector('#offm-vmn').onclick = () => writeOffsetToTja(rec, 'mn');
-            }
-            const curBmHasMn = () => { const bm = offCurBm(); return !!(bm && bm.info && bm.info.movienotesoffsetSet); };
-            async function writeMovieOffsetToTja(newSec) {
-                if (isGameRunning) return;
-                if (!isFinite(newSec)) { alert('MOVIEOFFSETの値が正しくありません。'); return; }
-                if (!osz_zip || osz_beatmaps.length === 0) { alert('先に譜面を選択してください。'); return; }
-                const curBm = offCurBm(), entry = curBm && osz_zip.file(curBm.name);
-                if (!curBm || !entry) { alert('TJAが見つかりませんでした。'); return; }
-                const path = curBm.name, curSec = curBm.info.movieoffset || 0;
-                const text = decodeTjaContent(await entry.async('uint8array')), crlf = /\r\n/.test(text), nl = crlf ? '\r\n' : '\n';
-                const lines = text.split(/\r?\n/);
-                let found = 0;
-                for (let i = 0; i < lines.length; i++) { const m = lines[i].match(/^(\s*MOVIEOFFSET\s*:)(.*)$/i); if (m) { lines[i] = m[1] + newSec.toFixed(3); found++; } }
-                if (!found) {
-                    let end = lines.findIndex(l => /^\s*(COURSE|#START)\s*:?/i.test(l)); if (end < 0) end = lines.length;
-                    let at = -1; for (let i = 0; i < end; i++) if (/^\s*[A-Z0-9_]+\s*:/i.test(lines[i])) at = i;
-                    lines.splice(at + 1, 0, 'MOVIEOFFSET:' + newSec.toFixed(3));
-                }
-                if (!confirm('TJAのMOVIEOFFSETを ' + offFmt(curSec) + ' → ' + offFmt(newSec) + ' 秒に書き換えます。(動画オフセット欄は今の値のままです)\nよろしいですか?')) return;
-                const newText = lines.join(nl);
-                const keepOptText = dom.beatmapSelector.selectedIndex >= 0 ? dom.beatmapSelector.options[dom.beatmapSelector.selectedIndex].text : '';
-                try {
-                    osz_zip.file(path, tjaTextToBlob(newText, crlf));
-                    if (currentSongId && confirm('保存済み譜面にも反映しますか?(次回以降もこのMOVIEOFFSETになります)')) {
-                        try {
-                            let blob; try { blob = await osz_zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 } }); }
-                            catch (e1) { blob = await osz_zip.generateAsync({ type: 'blob', compression: 'STORE' }); }
-                            const meta = extractTjaMeta(newText);
-                            await db.updateSongBlob(currentSongId, blob, meta.title, meta.artist);
-                            const keepId = currentSongId;
-                            try { await loadSavedSongsList(); dom.savedSongsList.value = keepId; } catch (e3) {}
-                            currentSongId = keepId;
-                        } catch (e2) { alert('保存済み譜面への反映に失敗しました。今開いている譜面には反映します。\n(' + (e2 && e2.message || e2) + ')'); }
-                    }
-                    await processOszBlob(null, osz_zip);
-                    const same = Array.from(dom.beatmapSelector.options).find(o => o.value !== '' && o.text === keepOptText);
-                    if (same) { dom.beatmapSelector.value = same.value; await handleBeatmapSelection(); }
-                    offKey = null; offResult = null; vidResult = null; refreshOffLine(); if (offPanel) { offRender(); vidRender(); }
-                } catch (err) { console.error(err); alert('MOVIEOFFSETの書き換えに失敗しました。\n(' + (err && err.message || err) + ')'); }
-            }
-            offGrp.querySelector('#off-meter-open').addEventListener('click', () => { offOpen(); if (!offResult && !offBusy && !offErr && audioSrc && !isGameRunning) offRun(true); });
-            offGrp.querySelector('#vid-meter-open').addEventListener('click', () => { offOpen(); if (!vidResult && !vidBusy && audioSrc && !isGameRunning) vidRun(); });
-            // ---- 自動測定：曲を選んでBPM測定が終わったら(プレイ中以外のときに)自動で測る ----
-            function offTick() {
-                try {
-                    if (audioSrc && !autoBusy && !running && (lastSrc === audioSrc || autoFailedSrc === audioSrc)
-                        && !isGameRunning && !isStartingGame && !startLoadingActive && !(typeof danActive !== 'undefined' && danActive)) offRun(false);
-                } catch (e) { offBusy = false; }
-                refreshOffLine();
-            }
-            setInterval(offTick, 1000);
-            refreshOffLine();
-        })();
         // 譜面時間を音声の実再生位置に合わせ直す（開始・再開・バッファ待ち復帰時）
         function resyncClockToAudio() {
             const pos = dom.audioPlayer.currentTime * 1000 + audioClockOffsetMs;
@@ -5156,11 +4487,14 @@
             let img = branchImgCache[key];
             if (!img) { img = branchImgCache[key] = new Image(); img.src = BRANCH_LANE_IMG[key]; }
             if (!img.complete || !img.naturalWidth) return;
-            const ctx = dom.ctx, cw = dom.canvas.width, ch = dom.canvas.height;
+            const ctx = dom.ctx, fullW = dom.canvas.width, ch = dom.canvas.height;
+            // 横長の画面ではレーン(キャンバス)が右の黒い帯の下まで延びているので、画像は「見えているステージの右端(1920)」にそろえる（キャンバスの右端にそろえると、文字が黒い帯の下に隠れて切れる）
+            const cw = Math.min(fullW, STAGE_W);
             ctx.save();   // レール不透明度のスライダーの影響は受けない（常に一定の濃さ）
             const fill = BRANCH_LANE_FILL[key];
             const iw = img.naturalWidth * ch / img.naturalHeight;
             if (fill && iw < cw) { ctx.fillStyle = fill; ctx.fillRect(0, 0, cw - iw, ch); }   // 画像の左側の余白だけを同じ色で埋める（画像の上に重ねると半透明の背景が二重に濃くなるため）
+            if (fill && fullW > cw) { ctx.fillStyle = fill; ctx.fillRect(cw, 0, fullW - cw, ch); }   // 黒い帯の下に延びたレールも同じ色で埋める
             if (iw >= cw) {
                 const sw = img.naturalWidth * cw / iw;   // 画面幅より大きいときは左側を切り取る（右端そろえ）
                 ctx.drawImage(img, img.naturalWidth - sw, 0, sw, img.naturalHeight, 0, 0, cw, ch);
@@ -5192,13 +4526,31 @@
             regionChoice = branchRegions.map(r => resolveBranch(r, 'N'));
             nextBranchIdx = 0;
             nextSectionIdx = 0;
+            branchRegions.forEach(r => { r._decT = undefined; });
             totalRollHits = 0;
-            currentBranch = 'N';
+            currentBranch = 'N'; levelBranch = 'N'; lastDecidedIdx = -1;
             sectionBase = { ryo: 0, ka: 0, fuka: 0, roll: 0, score: 0 };
             updateBranchIndicator(false);
         }
         // 分岐の判定時刻：分岐先のノーツが画面に入る前に決める（直前の#SECTION以降）
+        // true：連打分岐(#BRANCHSTART r)は、連打・風船が終わってから分岐する（連打の最中は切り替えない）。false：従来どおり（基準に届いた時点で即切り替え）
+        const BRANCH_AFTER_ROLL_END = true;
         function getBranchDecisionTime(region) {
+            const base = getBranchDecisionTimeBase(region);
+            if (region.type !== 'r') return base;
+            // 連打分岐(#BRANCHSTART r)：判定の時点で連打・風船がまだ続いていると、その続きの打数が数えられず分岐が低く出てしまう。
+            // 判定時刻から分岐開始までの間に続いている連打・風船があれば、その終わりまで判定を待つ（分岐開始より後にはしない）
+            if (region._decT !== undefined) return region._decT;
+            let t = base;
+            for (const n of hitObjects) {
+                if ((n.type !== 'roll' && n.type !== 'balloon') || !isFinite(n.endTime)) continue;
+                if (n.branch !== 'C' && n.branch !== regionChoice[n.region]) continue;
+                if (n.time < region.time && n.endTime > t) t = Math.max(t, Math.min(n.endTime + (BRANCH_AFTER_ROLL_END ? HIT_WINDOW_BAD : 0), region.time));   // 連打の打数は終了後の猶予(HIT_WINDOW_BAD)まで数えるので、それが済んでから決める
+            }
+            region._decT = t;
+            return t;
+        }
+        function getBranchDecisionTimeBase(region) {
             const speed = Math.max(Math.abs(region.scroll) * (getPixelMultiplier()), 0.05);
             const travel = (dom.canvas.width - JUDGE_POINT_X + 100) / speed;
             let t = region.time - travel;
@@ -5208,12 +4560,26 @@
             }
             return Math.min(t, region.time);
         }
+        // #LEVELHOLD：その分岐(#N/#E/#M)を通ったときだけ、次の #BRANCHSTART の判定を行わずに今の譜面を保つ。
+        // 分岐の外にある #LEVELHOLD は全員に効く。
+        function isLevelHeld(idx, region) {
+            return levelHoldPoints.some(p => {
+                if (p.time > region.time + 1) return false;
+                if (!p.tag || p.tag === 'C' || p.region === undefined || p.region < 0) return true;
+                if (p.region >= idx) return false;
+                if (regionChoice[p.region] !== p.tag) return false;                              // その分岐を通っていない
+                if (p.tag === 'M') return false;   // 達人は固定せず、次の分岐も普通に判定する（打数が足りなければ普通譜面に戻る）
+                // 効くのは、その #LEVELHOLD の次にある #BRANCHSTART の判定ぶんだけ（その次の分岐はまた普通に判定する）
+                let nxt = branchRegions.findIndex(r => r.time >= p.time - 1);
+                return nxt === idx;
+            });
+        }
         function decideBranch(idx, region) {
             let chosen;
-            const held = levelHoldPoints.some(p => p.time <= region.time + 1);
+            const held = isLevelHeld(idx, region);
             if (held) {
                 // #LEVELHOLD 以降は現在の譜面を維持
-                chosen = resolveBranch(region, currentBranch);
+                chosen = resolveBranch(region, levelBranch);
             } else {
                 let value;
                 if (region.type === 'r') {
@@ -5242,7 +4608,7 @@
                 }
             }
             const changed = chosen !== currentBranch;
-            currentBranch = chosen;
+            currentBranch = chosen; levelBranch = chosen; lastDecidedIdx = idx;
             updateBranchIndicator(changed);
             resetSectionStats();
         }
@@ -5258,6 +4624,24 @@
                 }
             };
             processSections();
+            // 分岐が終わった(#BRANCHEND)ら、レールの見た目を普通譜面に戻す（次の分岐が決まれば、そこでまた切り替わる）
+            if (currentBranch !== 'N' && lastDecidedIdx >= 0 && elapsedTime >= branchRegions[lastDecidedIdx].endTime) { currentBranch = 'N'; updateBranchIndicator(false); }
+            // 連打分岐(#BRANCHSTART r)：打数が、選べる最上位の分岐の基準に届いたら、判定時刻を待たずにその場で分岐を確定する
+            // （これ以上打っても結果は変わらないので、すぐ切り替えてよい。基準に届かなければ従来どおり判定時刻に決める）
+            if (nextBranchIdx < branchRegions.length) {
+                const rg = branchRegions[nextBranchIdx];
+                const pendingSection = nextSectionIdx < sectionPoints.length && sectionPoints[nextSectionIdx].time < rg.time - 1;   // 途中に #SECTION があれば、その後の打数で決めるので早く決めない
+                const held = isLevelHeld(nextBranchIdx, rg);
+                if (!BRANCH_AFTER_ROLL_END && rg.type === 'r' && !held && !pendingSection && elapsedTime < getBranchDecisionTime(rg)) {
+                    const v = totalRollHits - sectionBase.roll, EPS = 1e-9;
+                    const want = (v + EPS >= rg.mThr) ? 'M' : ((v + EPS >= rg.eThr) ? 'E' : 'N');
+                    if (want !== 'N' && resolveBranch(rg, want) === resolveBranch(rg, 'M')) {
+                        decideBranch(nextBranchIdx, rg);
+                        nextBranchIdx++;
+                        processSections();
+                    }
+                }
+            }
             while (nextBranchIdx < branchRegions.length) {
                 const region = branchRegions[nextBranchIdx];
                 if (elapsedTime < getBranchDecisionTime(region)) break;
@@ -5308,6 +4692,7 @@
             }
 
             drawRollCounter(elapsedTime);
+            drawDirNotes(elapsedTime);   // #DIRECTION：向きのある音符・小節線
         }
         let _lastRedrawTs = 0;
         const REDRAW_ON_KEY = false;   // true にすると、キーを押した瞬間にも全体を描き直す（従来の動き）
@@ -5440,6 +4825,27 @@
         }
         let lastPieStep = -1;
         let frameElapsed = 0, frameElapsedAt = 0;   // 直近フレームの譜面時間と、その計算をした時刻（手動の判定をオートと同じ時刻にそろえるため）
+        // --- #LYRIC：歌詞の表示（ステージ下部。時刻だけで決めるので、やり直し・ポーズ・分岐にも自動で追従する） ---
+        let lyricEl = null, lyricShown = null;
+        function updateLyric(elapsedTime) {
+            let cur = null;
+            if (lyricEvents.length) {
+                let lo = 0, hi = lyricEvents.length;   // elapsedTime 以前で最後のイベントを二分探索
+                while (lo < hi) { const mid = (lo + hi) >> 1; if (lyricEvents[mid].time <= elapsedTime) lo = mid + 1; else hi = mid; }
+                for (let i = lo - 1; i >= 0; i--) { if (isNoteActive(lyricEvents[i])) { cur = lyricEvents[i]; break; } }
+            }
+            if (cur === lyricShown) return;
+            lyricShown = cur;
+            if (!lyricEl) {
+                if (!dom.gameContainer) return;
+                lyricEl = document.createElement('div');
+                lyricEl.id = 'taiko-lyric';
+                dom.gameContainer.appendChild(lyricEl);
+            }
+            const t = cur ? cur.text : '';
+            lyricEl.textContent = t;
+            lyricEl.style.display = t ? 'block' : 'none';
+        }
         function gameLoopBody() {
             if (!isGameRunning) return;
             animationFrameId = requestAnimationFrame(gameLoop);
@@ -5450,6 +4856,7 @@
             const elapsedTime = getGameTime() - offset;
             frameElapsed = elapsedTime; frameElapsedAt = performance.now();
             updateBranches(elapsedTime);
+            updateJudgeScroll(elapsedTime);   // #JPOSSCROLL：判定枠の位置を更新
             isGoGoNow = false;
             for (const section of goGoSections) {
                 if (elapsedTime >= section.start && elapsedTime < section.end && isNoteActive(section)) {
@@ -5457,14 +4864,13 @@
                     break;
                 }
             }
+            updateLyric(elapsedTime + offset);   // #LYRIC：歌詞の表示（音符用の offset=全体＋個別オフセット等は足し戻して、曲の再生時刻そのものに合わせる＝譜面ごとのオフセットで歌詞がずれない）
             if (paceShouldDraw()) renderScene(elapsedTime + visLeadMs());   // 高リフレッシュ画面で描画が間に合わないときだけ1フレームおき（判定・音は毎フレーム処理）
             if (scoreDirty) { setScoreText(Math.floor(score)); scoreDirty = false; }
             if (pendingRollFx.length) { const q = pendingRollFx; pendingRollFx = []; for (const p of q) spawnRollEffect(p.note, p.keyType); }   // 1打ごとに1個ずつ飛ばす（同一フレームに複数打っても全部出す）
             if (isAutoPlay) {
-                autoSEHandler(elapsedTime);   // オートのSEも自動SEと同じ処理
                 autoPlayHandler(elapsedTime);
             } else {
-                processPendingHits();   // 手動の打鍵の判定・エフェクトは、オートの打鍵と同じく「描画のあと」に処理する（重い処理でそのフレームの描画を遅らせない）
                 checkMisses(elapsedTime);
                 if (isAutoSE) {
                     autoSEHandler(elapsedTime);
@@ -5503,6 +4909,7 @@
             ctx.restore();
         }
 
+        const JUDGE_CENTER_FILL = false;
         function drawJudgmentFrame() {
             const y = dom.canvas.height / 2;
             const ctx = dom.ctx;
@@ -5522,11 +4929,13 @@
             ctx.beginPath();
             ctx.arc(JUDGE_POINT_X, y, 50.25 * k, 0, Math.PI * 2);
             ctx.stroke();
-            // 中央の塗りつぶし
-            ctx.fillStyle = JUDGE_FILL;
-            ctx.beginPath();
-            ctx.arc(JUDGE_POINT_X, y, 39 * k, 0, Math.PI * 2);
-            ctx.fill();
+            // 中央の塗りつぶし（音符が置いてあるように見えるので描かない。戻したいときは true にする）
+            if (JUDGE_CENTER_FILL) {
+                ctx.fillStyle = JUDGE_FILL;
+                ctx.beginPath();
+                ctx.arc(JUDGE_POINT_X, y, 39 * k, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
 
 
@@ -5685,19 +5094,164 @@
         }
         // 分業モード：カッ（青）だけ左から流れる。ドン・風船・連打は右から（通常どおり）
         function noteFlowSign(note) { return (optBungyou && note.type === 'katsu') ? -1 : 1; }
+        // --- ギミック譜面 ---
+        // #SUDDEN：音符は a ms前まで見えず、現れたあとは b ms前まで止まり、そこから判定枠まで等速で動く。tt＝判定時刻までのms（過ぎたら負）
+        function noteDist(note, tt, pm) {
+            const sp = note.scrollSpeed * pm, sd = note.sudden;
+            if (!sd || tt <= 0) return tt * sp;
+            const a = sd[0], b = sd[1], p0 = a * sp;
+            if (tt >= a || tt > b) return p0;
+            return b > 0 ? p0 * (tt / b) : 0;
+        }
+        function noteHidden(note, tt) { return !!note.sudden && tt > note.sudden[0]; }
+        // まだ叩く時刻でないのに判定枠の上に居座っている音符（流れる速さ0など）は描かない（開始直後に判定枠にノーツが乗らないように）。叩く直前(STUCK_SHOW_MS)から現れる
+        const STUCK_SHOW_MS = 150, STUCK_DIST_PX = 8;
+        function noteStuckAtJudge(note, tt, dist) { return (note.type === 'don' || note.type === 'katsu') && tt > STUCK_SHOW_MS && Math.abs(dist) < STUCK_DIST_PX; }
+        // 【高密度譜面の軽量化】毎フレーム全ノーツ(数万個)を調べず、画面に出る範囲のノーツだけを調べる。
+        // hitObjectsは時刻順。連打・風船は終わりの時刻まで見えるので「ここまでの最大の終了時刻」を使って範囲を求める。
+        // 流れる速さが一定の向き・SUDDENなどが無い普通の譜面だけで有効。ギミック譜面は従来どおり全ノーツを調べる（見た目は変わらない）。
+        let _visCache = null;
+        function getVisInfo() {
+            const n = hitObjects.length;
+            if (_visCache && _visCache.ref === hitObjects && _visCache.n === n) return _visCache;
+            const pme = new Float64Array(n);
+            let m = -Infinity, ok = n > 0, minSp = Infinity, prev = -Infinity;
+            for (let i = 0; i < n; i++) {
+                const h = hitObjects[i];
+                const e = ((h.type === 'roll' || h.type === 'balloon') && isFinite(h.endTime)) ? h.endTime : h.time;
+                if (!isFinite(h.time) || !isFinite(e) || h.time < prev || h.sudden || !(h.scrollSpeed > 0)) ok = false;
+                prev = h.time;
+                if (e > m) m = e;
+                pme[i] = m;
+                if (h.scrollSpeed > 0 && h.scrollSpeed < minSp) minSp = h.scrollSpeed;
+            }
+            return (_visCache = { ref: hitObjects, n, pme, ok, minSp });
+        }
+        function visRange(elapsed, pm, canvasW) {
+            const n = hitObjects.length;
+            const vi = getVisInfo();
+            if (!vi.ok || !(pm > 0) || jposEvents.length > 0 || !isFinite(elapsed)) return [0, n];
+            const T = ((canvasW || 1920) + 800) / (vi.minSp * pm);   // 画面の端まで届く時間(ms)（余裕つき）
+            let a = 0, b = n; const loT = elapsed - T;
+            while (a < b) { const m = (a + b) >> 1; if (vi.pme[m] >= loT) b = m; else a = m + 1; }
+            const lo = a; b = n; const hiT = elapsed + T;
+            while (a < b) { const m = (a + b) >> 1; if (hitObjects[m].time > hiT) b = m; else a = m + 1; }
+            return [lo, a];
+        }
+        // #JPOSSCROLL：判定枠の位置。動きは時刻だけで決まる（途中で次の指定が来たら、その時点で止まって次の動きに移る）
+        let jposCssX = 0;
+        function setJposCss() {   // 判定文字(DOM)を判定枠の真上に保つ：動いた量をCSS変数で渡す（変わったときだけ）
+            const v = Math.round((JUDGE_POINT_X - JUDGE_BASE_X) * 10) / 10;
+            if (v !== jposCssX) { jposCssX = v; try { root.style.setProperty('--jpos-shift-x', v + 'px'); } catch (e) {} }
+        }
+        function updateJudgeScroll(t) {
+            if (jposEvents.length === 0) { if (JUDGE_POINT_X !== JUDGE_BASE_X) JUDGE_POINT_X = JUDGE_BASE_X; setJposCss(); return; }
+            const act = [];
+            for (let i = 0; i < jposEvents.length; i++) { const e = jposEvents[i]; if (e.time > t) break; if (isNoteActive(e)) act.push(e); }
+            let pos = 0;
+            for (let i = 0; i < act.length; i++) {
+                const e = act[i], nx = act[i + 1], endT = e.time + e.dur;
+                let prog;
+                if (nx && nx.time < endT) prog = e.dur > 0 ? (nx.time - e.time) / e.dur : 1;
+                else prog = e.dur > 0 ? Math.min(1, (t - e.time) / e.dur) : 1;
+                pos += e.dx * Math.max(0, prog);
+            }
+            JUDGE_POINT_X = JUDGE_BASE_X + pos;
+            setJposCss();
+        }
+        // #DIRECTION：向きのある音符・小節線は、ステージ全体の専用キャンバスに描く（レーンの外から飛んでくるため）
+        const DIR_VEC = (() => { const k = Math.SQRT1_2; return [[1, 0], [0, -1], [0, 1], [k, -k], [k, k], [-1, 0], [-k, -k], [-k, k]]; })();   // 判定枠から見て、音符がいる側
+        let dirCv = null, dirCtx = null, dirW = 0, dirH = 0, dirR = 1, dirDrawn = false;
+        function ensureDirOverlay() {
+            const host = dom.gameContainer; if (!host) return false;
+            if (!dirCv || dirCv.parentNode !== host) {
+                dirCv = document.createElement('canvas'); dirCv.id = 'dir-note-overlay';
+                dirCv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:24;';
+                host.appendChild(dirCv); dirCtx = dirCv.getContext('2d'); dirW = dirH = 0;
+            }
+            const W = host.offsetWidth, H = host.offsetHeight, R = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+            if (W !== dirW || H !== dirH || R !== dirR) {
+                dirW = W; dirH = H; dirR = R;
+                dirCv.style.width = W + 'px'; dirCv.style.height = H + 'px';
+                dirCv.width = Math.max(1, Math.round(W * R)); dirCv.height = Math.max(1, Math.round(H * R));
+            }
+            return true;
+        }
+        function drawDirNotes(elapsedTime) {
+            if (!hasDirGimmick) { if (dirDrawn && dirCtx) { dirCtx.setTransform(1, 0, 0, 1, 0, 0); dirCtx.clearRect(0, 0, dirCv.width, dirCv.height); dirDrawn = false; } return; }
+            if (!ensureDirOverlay()) return;
+            const ctx = dirCtx;
+            ctx.setTransform(dirR, 0, 0, dirR, 0, 0); ctx.clearRect(0, 0, dirW, dirH); dirDrawn = true;
+            const P = getFxPoints(), jx = P.jx, jy = P.jy, pm = getPixelMultiplier();
+            const off = (x, y) => x < -80 || x > dirW + 80 || y < -80 || y > dirH + 80;
+            // 小節線：流れる向きに垂直な線
+            ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.globalAlpha = 0.85;
+            const half = (dom.canvas.height || 185) / 2;
+            for (let i = 0; i < barLines.length; i++) {
+                const line = barLines[i];
+                if (!line.dir || !isNoteActive(line)) continue;
+                const v = DIR_VEC[line.dir], d = (line.time - elapsedTime) * line.scrollSpeed * pm;
+                const x = jx + v[0] * d, y = jy + v[1] * d;
+                if (off(x, y)) continue;
+                ctx.beginPath(); ctx.moveTo(x + v[1] * half, y - v[0] * half); ctx.lineTo(x - v[1] * half, y + v[0] * half); ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+            if (optDoron || optSuperDoron) return;   // ドロン：音符は表示しない
+            const BEIGE = '#F0EAD6', BLACK = '#000000';
+            const disc = (x, y, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+            for (let i = hitObjects.length - 1; i >= 0; i--) {
+                const note = hitObjects[i];
+                if (!note.dir) continue;
+                if ((note.judged && !note.passed) || !isNoteActive(note)) continue;
+                const tt = (isAutoPlay && (note.type === 'don' || note.type === 'katsu')) ? Math.max(0, note.time - elapsedTime) : note.time - elapsedTime;
+                if (noteHidden(note, tt)) continue;
+                const v = DIR_VEC[note.dir], d = noteDist(note, tt, pm);
+                if (noteStuckAtJudge(note, tt, d)) continue;
+                const x = jx + v[0] * d, y = jy + v[1] * d;
+                if (note.type === 'roll') {
+                    const d2 = noteDist(note, note.endTime - elapsedTime, pm);
+                    const ex = jx + v[0] * d2, ey = jy + v[1] * d2;
+                    if (off(x, y) && off(ex, ey)) continue;
+                    const headR = (note.isBig ? NOTE_UNIT * 1.1672 : NOTE_UNIT * 0.77) / 2, barR = headR * 1.046;
+                    const bk = headR * NOTE_BLACK_RATIO, wh = headR * NOTE_RING_RATIO;
+                    ctx.lineCap = 'round';
+                    [[barR, BLACK], [barR - bk, BEIGE], [barR - bk - wh, '#FFC700']].forEach(([r, col]) => {
+                        ctx.strokeStyle = col; ctx.lineWidth = r * 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+                    });
+                    ctx.lineCap = 'butt';
+                } else if (note.type === 'balloon') {
+                    const d2 = noteDist(note, note.endTime - elapsedTime, pm);
+                    const cx = (tt < 0 && note.endTime - elapsedTime > 0) ? jx : x, cy = (tt < 0 && note.endTime - elapsedTime > 0) ? jy : y;
+                    if (off(cx, cy)) continue;
+                    const r = NOTE_UNIT * 0.405;
+                    disc(cx, cy, r, BLACK); disc(cx, cy, r - r * NOTE_BLACK_RATIO, BEIGE); disc(cx, cy, r - r * NOTE_BLACK_RATIO - r * NOTE_RING_RATIO, '#F98025');
+                    const remain = note.hitsRequired - note.hitsMade;
+                    if (remain > 0) {
+                        ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 4;
+                        ctx.font = `bold ${r}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.strokeText(remain, cx, cy); ctx.fillText(remain, cx, cy);
+                    }
+                } else {
+                    if (off(x, y)) continue;
+                    const r = note.isBig ? NOTE_UNIT * 0.5836 : NOTE_UNIT * 0.385;
+                    const col = ((note.type === 'don') !== optInvertNotes) ? '#F83838' : '#46B6B6';
+                    disc(x, y, r, BLACK); disc(x, y, r - r * NOTE_BLACK_RATIO, BEIGE); disc(x, y, r - r * NOTE_BLACK_RATIO - r * NOTE_RING_RATIO, col);
+                }
+            }
+        }
         function drawBarLines(elapsedTime) {
             const pixelMultiplier = getPixelMultiplier();
             dom.ctx.strokeStyle = '#FFFFFF';
             dom.ctx.lineWidth = 2;
             dom.ctx.globalAlpha = 0.85;
             // 音符と同様に、判定枠を通り抜けて太鼓の中心まで流れ、そこで見えなくなる
-            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_POINT_X - 126;
+            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_BASE_X - 126;
             dom.ctx.save();
             dom.ctx.beginPath();
             dom.ctx.rect(DRUM_CENTER_X, 0, dom.canvas.width - DRUM_CENTER_X, dom.canvas.height);
             dom.ctx.clip();
             barLines.forEach(line => {
-                if (!isNoteActive(line)) return;
+                if (!isNoteActive(line) || line.dir) return;   // 向きのある小節線は専用キャンバス(drawDirNotes)に描く
                 const timeToJudge = line.time - elapsedTime;
                 // 分業モード：小節線の上にカッ（青）がある小節線だけ左から流れる（通り過ぎたら消える）。それ以外は右から（通常どおり）
                 let flow = 1;
@@ -5722,8 +5276,8 @@
         const IS_MAC_DESKTOP = /Mac/.test(navigator.platform || navigator.userAgent || '') && !(navigator.maxTouchPoints > 1);   // Macのデスクトップ（iPadは除く）
         const IS_TOUCH_DEVICE = IS_MAC_DESKTOP || IS_PHONE_GFX;   // スマホ・タブレットだけ軽量描画（PCの描画は従来のまま）
         // 速い譜面の残像：1フレームの移動距離がこの値(px)を超えるノーツにだけ、薄い残像を重ねる。MOTION_TRAIL_MAX=0 で無効
-        const NOTE_SPRITE_ON_PC = true;   // false にすると、PCの音符を従来のベクター描画に戻す
         const MOTION_TRAIL_MIN_PX = 22, MOTION_TRAIL_MAX = 2, MOTION_TRAIL_ALPHA = 0.32;
+        const DENSE_NOTE_COUNT = Infinity;   // 範囲内のノーツがこの数を超えたら「高密度」として軽い描き方にする
         const noteSprites = [];
         function getNoteSprite(idx, baseRadius, color) {
             let s = noteSprites[idx];
@@ -5750,30 +5304,34 @@
 
             // 太鼓(ドラム)アイコンの中心より左は描画しない。音符は太鼓の下に潜り込んだ状態で見えなくなる。
             // ドラム中心X = 180px + --ui-offset-x、判定枠X = 390px + --ui-offset-x なので差は常に210px
-            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_POINT_X - 126;
+            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_BASE_X - 126;
             dom.ctx.save();
             dom.ctx.beginPath();
             dom.ctx.rect(DRUM_CENTER_X, 0, dom.canvas.width - DRUM_CENTER_X, dom.canvas.height);
             dom.ctx.clip();
 
+            const _vr = visRange(elapsedTime, pixelMultiplier, dom.canvas.width);
+            const _dense = (_vr[1] - _vr[0]) > DENSE_NOTE_COUNT;   // 画面に大量のノーツがある（真っ黒な譜面）：音符を画像で描き、残像は省いて軽くする
+            const _lastSpX = [-1e9, -1e9, -1e9, -1e9];   // 高密度のとき：直前に描いた同じ種類の音符とほぼ同じ位置なら、完全に重なって見えないので描かない
             for (let pass = 0; pass < (optBungyou ? 2 : 1); pass++)   // 分業モード：連打を先に描き、ドン・カッを連打の上に重ねる（通り過ぎる連打に、縁の音符が隠れない）
-            for (let i = hitObjects.length - 1; i >= 0; i--) {
+            for (let i = _vr[1] - 1; i >= _vr[0]; i--) {
                 const note = hitObjects[i];
                 if (optBungyou && ((note.type === 'roll') !== (pass === 0))) continue;
 
-                // 見逃した音符（不可）は、不可の判定時間に達した瞬間に消す。通り過ぎた連打/風船だけ画面の左端まで流し切る
-                if ((note.judged && !note.passed) || !isNoteActive(note)) continue;
-                if (!isAutoPlay && (note.type === 'don' || note.type === 'katsu') && elapsedTime >= note.time + HIT_WINDOW_GOOD) continue;   // 手動：遅い「可」で叩ける間（HIT_WINDOW_GOOD）は止めずに少しだけ流し、可の幅を過ぎた瞬間に消す（左端まで通り過ぎさせない）
+                // 見逃した音符（不可）・通り過ぎた連打/風船は、判定枠を素通りして画面の端まで流し切る（叩いた音符だけ消す）
+                if ((note.judged && !note.passed) || !isNoteActive(note) || note.dir) continue;   // 向きのある音符は専用キャンバス(drawDirNotes)に描く
                 // オート時：叩く瞬間（elapsedTime >= note.time）のフレームでは、音符を必ず判定枠の中心に止めて描画する
                 // （叩く処理は描画の後に走るため、補正しないと1フレーム分だけ判定枠を通り過ぎた位置で消える）
                 const timeToJudge = (isAutoPlay && (note.type === 'don' || note.type === 'katsu'))
-                    ? ((note.time - elapsedTime) <= autoFrameLeadMs() ? 0 : note.time - elapsedTime)   // 叩くフレームでは判定枠の中心に止めて描く
+                    ? Math.max(0, note.time - elapsedTime)
                     : note.time - elapsedTime;
-                const startX = JUDGE_POINT_X + noteFlowSign(note) * timeToJudge * note.scrollSpeed * pixelMultiplier;
+                if (note.sudden && noteHidden(note, timeToJudge)) continue;   // #SUDDEN：まだ現れない
+                const startX = JUDGE_POINT_X + noteFlowSign(note) * noteDist(note, timeToJudge, pixelMultiplier);
+                if (noteStuckAtJudge(note, timeToJudge, startX - JUDGE_POINT_X)) continue;   // 判定枠に居座る音符は、叩く直前まで描かない
 
                 if (note.type === 'roll') {
                     const timeToEnd = note.endTime - elapsedTime;
-                    const endX = JUDGE_POINT_X + timeToEnd * note.scrollSpeed * pixelMultiplier;
+                    const endX = JUDGE_POINT_X + noteDist(note, timeToEnd, pixelMultiplier);
                     if (endX < -150 || startX > dom.canvas.width + 50) continue;
 
                     const barHeight = note.isBig ? NOTE_UNIT * 1.1672 : NOTE_UNIT * 0.77; // 大連打は大音符(半径 y*0.585)と同じ大きさ
@@ -5807,7 +5365,7 @@
 
                 } else if (note.type === 'balloon') {
                      const timeToEnd = note.endTime - elapsedTime;
-                    const endX = JUDGE_POINT_X + timeToEnd * note.scrollSpeed * pixelMultiplier;
+                    const endX = JUDGE_POINT_X + noteDist(note, timeToEnd, pixelMultiplier);
                     
                     const radius = NOTE_UNIT * 0.405; 
                     let currentX = startX;
@@ -5855,11 +5413,12 @@
                     const baseRadius = note.isBig ? NOTE_UNIT * 0.5836 : NOTE_UNIT * 0.385;
                     
                     // 参考画像に合わせた比率：黒フチ 6.5% / 白フチ 17.6% / 中心 約76%（半径に対する割合。大小どちらの音符も同じ形）
-                    if (IS_TOUCH_DEVICE || NOTE_SPRITE_ON_PC) {   // PCも画像(スプライト)で描く：1音符あたり円3〜9個→画像1枚になり、描画が大幅に軽くなってカクつかない
+                    if (IS_TOUCH_DEVICE || _dense) {
+                        if (_dense) { const _ix = (note.isBig ? 2 : 0) + (color === '#F83838' ? 0 : 1); if (Math.abs(startX - _lastSpX[_ix]) < 1.2) continue; _lastSpX[_ix] = startX; }
                         const sp = getNoteSprite((note.isBig ? 2 : 0) + (color === '#F83838' ? 0 : 1), baseRadius, color);
                         {   // 速い譜面の残像（PCと同じ。1フレームの移動が大きいときだけ）
                             const trav = note.scrollSpeed * pixelMultiplier * frameDtEma * noteFlowSign(note), at = Math.abs(trav);
-                            if (at > MOTION_TRAIL_MIN_PX) {
+                            if (at > MOTION_TRAIL_MIN_PX && !_dense) {
                                 const n = Math.min(MOTION_TRAIL_MAX, Math.floor(at / MOTION_TRAIL_MIN_PX));
                                 for (let k = n; k >= 1; k--) { dom.ctx.globalAlpha = MOTION_TRAIL_ALPHA / k; dom.ctx.drawImage(sp.c, startX + trav * k / (n + 1) - sp.size / 2, y - sp.size / 2, sp.size, sp.size); }
                                 dom.ctx.globalAlpha = 1;
@@ -5938,28 +5497,27 @@
             if (!cv || !ctx) return;
             ctx.clearRect(0, 0, cv.width, cv.height);
             const pixelMultiplier = getPixelMultiplier();
-            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_POINT_X - 126;
+            const DRUM_CENTER_X = optBungyou ? 0 : JUDGE_BASE_X - 126;
             ctx.save();
             ctx.beginPath();
             const visibleWidth = laneCoverPercentage > 0 ? cv.width * (1 - laneCoverPercentage / 100) : cv.width;
             ctx.rect(DRUM_CENTER_X, 0, Math.max(0, visibleWidth - DRUM_CENTER_X), cv.height);
             ctx.clip();
             const fontSize = Math.round(cv.height * 0.68);
-            ctx.font = `bold ${fontSize}px "Hiragino Maru Gothic ProN","Yu Gothic","Meiryo",sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
+            // （文字は getLabelSprite で作った画像を貼るだけなので、ここで ctx.font は設定しない。毎フレーム font を設定すると、フォント解決だけで1フレームの大半を使ってカクつく）
             ctx.lineJoin = 'round';
             ctx.lineWidth = Math.max(4, fontSize * 0.28);
             ctx.strokeStyle = '#1a1a1a';
             ctx.fillStyle = '#FFFFFF';
             const cy = cv.height / 2 + 1;
-            for (let i = 0; i < hitObjects.length; i++) {
+            const _vr2 = visRange(elapsedTime, pixelMultiplier, cv.width);
+            for (let i = _vr2[0]; i < _vr2[1]; i++) {
                 const note = hitObjects[i];
-                if (!note.label || !isNoteActive(note) || (note.judged && !note.passed)) continue;
-                if (!isAutoPlay && (note.type === 'don' || note.type === 'katsu') && elapsedTime >= note.time + HIT_WINDOW_GOOD) continue;
+                if (!note.label || !isNoteActive(note) || (note.judged && !note.passed) || note.dir) continue;
+                if (note.sudden && noteHidden(note, note.time - elapsedTime)) continue;
                 if (note.type === 'roll') {
-                    const rx = JUDGE_POINT_X + (note.time - elapsedTime) * note.scrollSpeed * pixelMultiplier;
-                    const endX = JUDGE_POINT_X + (note.endTime - elapsedTime) * note.scrollSpeed * pixelMultiplier;
+                    const rx = JUDGE_POINT_X + noteDist(note, note.time - elapsedTime, pixelMultiplier);
+                    const endX = JUDGE_POINT_X + noteDist(note, note.endTime - elapsedTime, pixelMultiplier);
                     if (rx > cv.width + 60 || endX < DRUM_CENTER_X - 10) continue;
                     const tx = rx - fontSize * 0.5;
                     const rs = getLabelSprite(note.label, fontSize, cv.height, cy);
@@ -5978,8 +5536,8 @@
                 }
                 if (note.type === 'balloon') {
                     // 風船本体と同じ位置（叩ける間は判定枠に止まる）に「ふうせん」を表示
-                    const bStartX = JUDGE_POINT_X + (note.time - elapsedTime) * note.scrollSpeed * pixelMultiplier;
-                    const bEndX = JUDGE_POINT_X + (note.endTime - elapsedTime) * note.scrollSpeed * pixelMultiplier;
+                    const bStartX = JUDGE_POINT_X + noteDist(note, note.time - elapsedTime, pixelMultiplier);
+                    const bEndX = JUDGE_POINT_X + noteDist(note, note.endTime - elapsedTime, pixelMultiplier);
                     let bx = bStartX;
                     if (bStartX < JUDGE_POINT_X && bEndX > JUDGE_POINT_X) bx = JUDGE_POINT_X;
                     if (bx > cv.width + 60 || bx < DRUM_CENTER_X - 60) continue;
@@ -5987,9 +5545,10 @@
                     ctx.drawImage(bs.c, bx - bs.pad - bs.tw / 2, 0);
                     continue;
                 }
-                const timeToJudge = isAutoPlay ? ((note.time - elapsedTime) <= autoFrameLeadMs() ? 0 : note.time - elapsedTime) : note.time - elapsedTime;
-                const x = JUDGE_POINT_X + noteFlowSign(note) * timeToJudge * note.scrollSpeed * pixelMultiplier;
+                const timeToJudge = isAutoPlay ? Math.max(0, note.time - elapsedTime) : note.time - elapsedTime;
+                const x = JUDGE_POINT_X + noteFlowSign(note) * noteDist(note, timeToJudge, pixelMultiplier);
                 if (x > cv.width + 60) continue;
+                if (noteStuckAtJudge(note, timeToJudge, x - JUDGE_POINT_X)) continue;
                 if (x < DRUM_CENTER_X - 60) continue;
                 const ns = getLabelSprite(optInvertNotes ? note.label.replace(/ドン|カッ|ド|カ/g, m => ({ 'ドン': 'カッ', 'カッ': 'ドン', 'ド': 'カ', 'カ': 'ド' })[m]) : note.label, fontSize, cv.height, cy);   // 音符反転：文字も入れ替える
                 ctx.drawImage(ns.c, x - ns.pad - ns.tw / 2, 0);
@@ -5999,7 +5558,7 @@
         let rollShownValue = -1, rollShownVisible = false;
         function drawRollCounter(elapsedTime) { if (rollCounterClearTime > 0 && elapsedTime >= rollCounterClearTime) { activeRollHits = 0; rollCounterClearTime = 0; } if (activeRollHits > 0) { if (rollShownValue !== activeRollHits) { dom.rollCounterDisplay.textContent = activeRollHits; rollShownValue = activeRollHits; } if (!rollShownVisible) { dom.rollCounterDisplay.classList.add('visible'); rollShownVisible = true; } } else if (rollShownVisible) { dom.rollCounterDisplay.classList.remove('visible'); rollShownVisible = false; rollShownValue = -1; } }
         
-        function playHitSound(type, offset, atCtx) {
+        function playHitSound(type, offset) {
             if (offset === undefined) offset = parseInt(dom.seOffsetInput.value, 10) || 0; // SEオフセット(ms): 正=遅らせる / 負=頭を削って早める
             if (!audioContext) return;
             if (audioContext.state === 'suspended') audioContext.resume();   // 止まっていたら即再開
@@ -6012,11 +5571,7 @@
             const offsetInSeconds = offset / 1000;
             let playTime = audioContext.currentTime;
             let playOffset = 0;
-            if (atCtx !== undefined && isFinite(atCtx)) {
-                // audioContext 上の絶対時刻に予約（曲と同じ時計・同じ出力経路なので、曲に対して端末や出力遅延によらず常に同じ位置で鳴る）。遅れて呼ばれたときは音の頭を削って位置を保つ
-                const late = playTime - atCtx;
-                if (late > 0) playOffset = Math.min(late, 0.03); else playTime = atCtx;
-            } else if (offsetInSeconds >= 0) {
+            if (offsetInSeconds >= 0) {
                 playTime += offsetInSeconds;
             } else {
                 playOffset = -offsetInSeconds;
@@ -6028,53 +5583,7 @@
                 if (seVoices.length > 24) { const old = seVoices.shift(); try { old.stop(); } catch (e) {} }   // 古い音から止める（余韻なので聞こえ方はほぼ変わらない）
             }
         }
-        // 自動SE と オートプレイ のSEは、どちらもこの1つの処理で鳴らす（チェックの種類で処理が変わらない＝オフセットも同じ）。
-        // 以前は「フレームの時刻が音符に達してから鳴らす」ため、0〜1フレーム(最大約16ms)遅れが毎回ばらつき、SEオフセットの有無もモードごとに違っていた。
-        // 今は音符の時刻を audioContext 時計に直して先読み予約する：曲と同じ時計・同じ出力経路で鳴るので、端末の出力遅延や画面の更新に関係なく、
-        // 常に「曲に対して同じ位置」＝譜面の音符が判定枠に来る瞬間に鳴る。右上のオフセット欄の値は書き換えない（譜面オフセットはそのまま音符の位置に効く）。
-        const AUTO_SE_LOOKAHEAD_MS = 150;
-        // 【オートのタイミング揺れ修正】画面は1フレーム(約16ms)ごとにしか更新されないのに、SEは音符の時刻ちょうどに鳴らしていたため、
-        // 「音符が判定枠に着いて見える瞬間」と「SEの音」の差が音符ごとに0〜16msで変わり、合って聞こえる所とずれて聞こえる所が混ざっていた。
-        // オートでは、音符が判定枠に“見える”フレームを先読みして、SEをそのフレームの時刻に鳴らす（見た目とSEが常に同時＝毎回同じ合い方）。
-        // 音符を叩く(消す)フレームは「時刻に最も近いフレーム」にそろえる（従来は時刻の後の最初のフレーム＝平均8ms遅れ）。AUTO_FRAME_LOCK=false で従来動作。
-        const AUTO_FRAME_LOCK = true;
-        function autoFrameLeadMs() { return (AUTO_FRAME_LOCK && isAutoPlay) ? Math.min(12, (frameDtEma > 2 ? frameDtEma : 16.7) / 2) : 0; }
-        const AUTO_SE_USE_SE_OFFSET = false;   // true にすると、SEオフセット欄の値も自動SE/オートのSEに足す（通常の手動SEは従来どおり使わない）
-        function autoSeOfs() { return AUTO_SE_USE_SE_OFFSET ? (parseInt(dom.seOffsetInput.value, 10) || 0) : 0; }
-        function freshGameTime() { const r = renderNow; renderNow = null; try { return getGameTime(); } finally { renderNow = r; } }   // フレームの時刻ではなく「今この瞬間」の譜面時間
-        function lead0(t, now) { return t - now; }
-        function autoSEHandler(elapsedTime) {
-            const seOfs = autoSeOfs();
-            const gNow = freshGameTime();
-            for (let i = lastAutoSEIndex; i < hitObjects.length; i++) {
-                const note = hitObjects[i];
-                if (!isNoteActive(note)) { if (elapsedTime >= note.time) note.sePlayed = true; continue; }
-                if (note.sePlayed) continue;
-                let targetGt = note.time + offset + seOfs;   // この音符が判定枠に来る譜面時間
-                if (lead0(targetGt, gNow) > AUTO_SE_LOOKAHEAD_MS) break;
-                if (AUTO_FRAME_LOCK && isAutoPlay && (note.type === 'don' || note.type === 'katsu')) {
-                    const d = frameDtEma > 2 ? frameDtEma : 16.7;
-                    const j = Math.ceil((note.time - d / 2 - elapsedTime) / d);   // 音符を叩く(消す)フレームは、今のフレームからj枚先
-                    if (j >= 1) targetGt = elapsedTime + j * d + offset + seOfs;
-                }
-                const lead = targetGt - gNow;
-                if (note.type === 'don' || note.type === 'katsu') {
-                    const s = (useWebAudioMusic && !videoSoundOn) ? ctxZero + targetGt / 1000 : audioContext.currentTime + lead / 1000;
-                    playHitSound(note.type, 0, s);
-                    note._seSched = true;
-                }
-                note.sePlayed = true;
-            }
-            while (hitObjects[lastAutoSEIndex] && hitObjects[lastAutoSEIndex].sePlayed) { lastAutoSEIndex++; }
-        }
-        // 一時停止：まだ鳴っていない先読みSEを止め、再開後にもう一度予約できるよう戻す
-        function cancelScheduledAutoSE(gtAtPause) {
-            for (const v of seVoices.splice(0)) { try { v.stop(); } catch (e) {} }
-            for (let i = Math.max(0, lastAutoSEIndex - 40); i < hitObjects.length; i++) {
-                const n = hitObjects[i];
-                if (n._seSched && n.time + offset + autoSeOfs() > gtAtPause) { n.sePlayed = false; n._seSched = false; if (i < lastAutoSEIndex) lastAutoSEIndex = i; }
-            }
-        }
+        function autoSEHandler(elapsedTime) { for (let i = lastAutoSEIndex; i < hitObjects.length; i++) { const note = hitObjects[i]; if (!isNoteActive(note)) { if (elapsedTime >= note.time) note.sePlayed = true; continue; } if (note.sePlayed) continue; if (elapsedTime >= note.time) { if (note.type === 'don' || note.type === 'katsu') { playHitSound(note.type); note.sePlayed = true; } } else { break; } } while(hitObjects[lastAutoSEIndex] && hitObjects[lastAutoSEIndex].sePlayed) { lastAutoSEIndex++; } }
         function showHitError(diff) {
             if (!dom.errorBar) return;
             const tick = document.createElement('div');
@@ -6088,11 +5597,56 @@
                 }
             }, 1500);
         }
-        function autoPlayHandler(elapsedTime) { const AUTO_HIT_INTERVAL = getAutoHitInterval(); for (const note of hitObjects) { if (note.judged || !isNoteActive(note)) continue; if (note.type === 'balloon' || note.type === 'roll') { if (elapsedTime >= note.time && elapsedTime <= note.endTime) { if (!note.lastAutoHitTime || elapsedTime - note.lastAutoHitTime > AUTO_HIT_INTERVAL) { const _first = !note.lastAutoHitTime;   /* 初期値は0（undefinedではない）なので、0も「まだ1回も打っていない」として扱う。以前は初回に0からの経過時間ぶん（最大60回）を一度に打ってしまい、風船が一瞬で割れていた */ let _n = _first ? 1 : Math.floor((elapsedTime - note.lastAutoHitTime) / AUTO_HIT_INTERVAL); const _capped = _n > 60; if (_capped) _n = 60; for (let _i = 0; _i < _n; _i++) { if (note.judged) break; const _show = _i >= _n - 3;  if (_show) { if (note.type === 'roll') spawnRollEffect(note, 'don'); playHitSound('don', autoSeOfs()); } const hitSide = autoPlayHitCounter % 2 === 0 ? 'don_right' : 'don_left'; if (_show) showDrumHit(hitSide); autoPlayHitCounter++; score += 100; note.hitsMade++; totalRollHits++; if (note.type === 'roll') { activeRollHits = note.hitsMade; rollCounterClearTime = 0; } else if (note.type === 'balloon' && note.hitsMade >= note.hitsRequired) { note.judged = true; spawnBalloonBreakEffect(); } setScoreText(Math.floor(score)); } note.lastAutoHitTime = (_first || _capped) ? elapsedTime : note.lastAutoHitTime + _n * AUTO_HIT_INTERVAL; } } if (elapsedTime > note.endTime && !note.judged) { if (note.type === 'roll' && note.hitsMade > 0) rollCounterClearTime = note.endTime + 1000; note.passed = true; note.judged = true; } } else if (elapsedTime + autoFrameLeadMs() >= note.time) { const isBigNoteTwoHands = note.isBig && !isSingleHandBigNoteEnabled; if (note.type === 'don') { if (isBigNoteTwoHands) { showDrumHit('don_left'); showDrumHit('don_right'); } else { const hitSide = autoPlayHitCounter % 2 === 0 ? 'don_right' : 'don_left'; showDrumHit(hitSide); } } else if (note.type === 'katsu') { if (isBigNoteTwoHands) { showDrumHit('katsu_left'); showDrumHit('katsu_right'); } else { const hitSide = autoPlayHitCounter % 2 === 0 ? 'katsu_right' : 'katsu_left'; showDrumHit(hitSide); } } autoPlayHitCounter++; handleJudgment('ryo', note, 0); } } }
-        function showDrumHit(keyId) { const hitMap = { don_left: dom.drumDonLeft, don_right: dom.drumDonRight, katsu_left: dom.drumKatsuLeft, katsu_right: dom.drumKatsuRight, }; const element = hitMap[keyId]; if (!element) return; if (drumHitTimeouts[keyId]) { clearTimeout(drumHitTimeouts[keyId]); } element.classList.add('active'); drumHitTimeouts[keyId] = setTimeout(() => { element.classList.remove('active'); }, 60); }
+        function autoPlayHandler(elapsedTime) { const AUTO_HIT_INTERVAL = getAutoHitInterval(); for (let _ai = lastCheckedNoteIndex; _ai < hitObjects.length; _ai++) { const note = hitObjects[_ai]; if (note.time > elapsedTime) break; /* 時刻順なので、まだ来ていない音符以降は調べない（全ノーツを毎フレーム調べない） */ if (note.judged || !isNoteActive(note)) continue; if (note.type === 'balloon' || note.type === 'roll') { if (elapsedTime >= note.time && elapsedTime <= note.endTime) { if (!note.lastAutoHitTime || elapsedTime - note.lastAutoHitTime > AUTO_HIT_INTERVAL) { const _first = !note.lastAutoHitTime;   /* 初期値は0（undefinedではない）なので、0も「まだ1回も打っていない」として扱う。以前は初回に0からの経過時間ぶん（最大60回）を一度に打ってしまい、風船が一瞬で割れていた */ let _n = _first ? 1 : Math.floor((elapsedTime - note.lastAutoHitTime) / AUTO_HIT_INTERVAL); const _capped = _n > 60; if (_capped) _n = 60; for (let _i = 0; _i < _n; _i++) { if (note.judged) break; const _show = _i >= _n - 3;  if (_show) { if (note.type === 'roll') spawnRollEffect(note, 'don'); playHitSound('don'); } const hitSide = autoPlayHitCounter % 2 === 0 ? 'don_right' : 'don_left'; if (_show) showDrumHit(hitSide); autoPlayHitCounter++; score += 100; note.hitsMade++; totalRollHits++; if (note.type === 'roll') { activeRollHits = note.hitsMade; rollCounterClearTime = 0; } else if (note.type === 'balloon' && note.hitsMade >= note.hitsRequired) { note.judged = true; spawnBalloonBreakEffect(); } scoreDirty = true; /* 連打が速いと1フレームに最大60回ここを通る。スコアの画面更新(DOM)は毎フレーム1回だけにする */ } note.lastAutoHitTime = (_first || _capped) ? elapsedTime : note.lastAutoHitTime + _n * AUTO_HIT_INTERVAL; } } if (elapsedTime > note.endTime && !note.judged) { if (note.type === 'roll' && note.hitsMade > 0) rollCounterClearTime = note.endTime + 1000; note.passed = true; note.judged = true; } } else if (elapsedTime >= note.time) { playHitSound(note.type); const isBigNoteTwoHands = note.isBig && !isSingleHandBigNoteEnabled; if (note.type === 'don') { if (isBigNoteTwoHands) { showDrumHit('don_left'); showDrumHit('don_right'); } else { const hitSide = autoPlayHitCounter % 2 === 0 ? 'don_right' : 'don_left'; showDrumHit(hitSide); } } else if (note.type === 'katsu') { if (isBigNoteTwoHands) { showDrumHit('katsu_left'); showDrumHit('katsu_right'); } else { const hitSide = autoPlayHitCounter % 2 === 0 ? 'katsu_right' : 'katsu_left'; showDrumHit(hitSide); } } autoPlayHitCounter++; handleJudgment('ryo', note, 0); } } }
+
+        // --- 押した反応だけ低遅延：太鼓の光りを、画面更新を待たない専用キャンバスにも描く ---
+        // 画面全体は垂直同期のまま。ここだけ desynchronized（画面更新を待たずに表示）にして、キーを押した瞬間に光らせる。
+        // 見た目は既存のDOMの光り（#drum-*）と同じ形・色で、DOM側もそのまま残す（同じ見た目が1フレーム後に重なるだけ）。
+        const DRUM_OV_LOWLAT_ALREADY = /[?&]lowlat/.test(location.search);   // ?lowlat のときは全体が低遅延なので不要
+        const drumOv = { cv: null, ctx: null, size: 0, active: { don_left: false, don_right: false, katsu_left: false, katsu_right: false }, timers: {}, ro: null };
+        function ensureDrumOverlay() {
+            if (DRUM_OV_LOWLAT_ALREADY || drumOv.cv) return;
+            const host = root.querySelector('#drum-display');
+            if (!host) return;
+            const cv = document.createElement('canvas');
+            cv.id = 'drum-lowlat-overlay';
+            cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5;';
+            host.appendChild(cv);
+            drumOv.cv = cv;
+            try { drumOv.ctx = cv.getContext('2d', { desynchronized: true }); } catch (e) { drumOv.ctx = cv.getContext('2d'); }
+            const fit = () => {
+                const S = host.offsetWidth || 0; if (!S) return;
+                const d = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+                drumOv.size = S;
+                cv.width = Math.round(S * d); cv.height = Math.round(S * d);   // サイズ変更で内容は消える（その場で描き直す）
+                drumOv.ctx.setTransform(d, 0, 0, d, 0, 0);
+                drumOvDraw();
+            };
+            try { drumOv.ro = new ResizeObserver(fit); drumOv.ro.observe(host); } catch (e) {}
+            fit();
+        }
+        function drumOvDraw() {
+            const c = drumOv.ctx, S = drumOv.size; if (!c || !S) return;
+            c.clearRect(0, 0, S, S);
+            const rim = S * 12 / 168, h = S / 2, a = drumOv.active;
+            const half = (left, fn) => { c.save(); c.beginPath(); if (left) c.rect(0, 0, h, S); else c.rect(h, 0, h, S); c.clip(); fn(); c.restore(); };
+            const fillDon = () => { c.fillStyle = 'rgba(255, 77, 109, 0.8)'; c.beginPath(); c.arc(h, h, h - rim, 0, Math.PI * 2); c.fill(); };
+            const ringKatsu = () => { c.fillStyle = 'rgba(77, 171, 247, 0.9)'; c.beginPath(); c.arc(h, h, h, 0, Math.PI * 2); c.arc(h, h, h - rim, 0, Math.PI * 2, true); c.fill('evenodd'); };
+            if (a.don_left) half(true, fillDon);
+            if (a.don_right) half(false, fillDon);
+            if (a.katsu_left) half(true, ringKatsu);
+            if (a.katsu_right) half(false, ringKatsu);
+        }
+        function drumOverlayHit(keyId) {
+            if (!drumOv.ctx || !(keyId in drumOv.active)) return;
+            drumOv.active[keyId] = true; drumOvDraw();
+            clearTimeout(drumOv.timers[keyId]);
+            drumOv.timers[keyId] = setTimeout(() => { drumOv.active[keyId] = false; drumOvDraw(); }, 60);   // 既存のDOMの光りと同じ60ms
+        }
+        function drumOverlayClear() { for (const k in drumOv.active) { drumOv.active[k] = false; clearTimeout(drumOv.timers[k]); } drumOvDraw(); }
+        function showDrumHit(keyId) { try { drumOverlayHit(keyId); } catch (e) {} const hitMap = { don_left: dom.drumDonLeft, don_right: dom.drumDonRight, katsu_left: dom.drumKatsuLeft, katsu_right: dom.drumKatsuRight, }; const element = hitMap[keyId]; if (!element) return; if (drumHitTimeouts[keyId]) { clearTimeout(drumHitTimeouts[keyId]); } element.classList.add('active'); drumHitTimeouts[keyId] = setTimeout(() => { element.classList.remove('active'); }, 60); }
         
         let touchEventTs = 0;
-        const INPUT_SYNC_EXTRA_MS = 0;   // 判定時刻の微調整(ms)。0=画面に映っているノーツの位置にぴったり合わせる
         let isStartingGame = false;   // ゲーム開始ボタンを押してから、カウントダウンが始まるまで（読み込み中）
         function handleKeydown(e) {
             if (startLoadingActive) return;   // 読み込み中は太鼓を叩けない（キー・タッチとも。SEも鳴らさず、叩いた表示も出さない）
@@ -6134,28 +5688,11 @@
             // キーが実際に押された時刻(e.timeStamp)を使い、前フレームの時刻ではなく「押した瞬間の譜面時間」で判定する（フレーム間隔ぶんの誤差をなくす。誤差は1ms未満）
             const _evTs = touchEventTs || e.timeStamp, _nowP = performance.now();
             const _pressLag = (_evTs > 0 && _evTs <= _nowP && _nowP - _evTs < 50) ? (_nowP - _evTs) : 0;
-            // 【ズレ修正】画面に映っているノーツは「直近フレームの譜面時間(frameElapsed)」の位置。以前は押した瞬間の“実時間”で判定していたため、
-            // 画面ぶん（最大1フレーム＋表示遅延）だけ判定が先に進み、見た目の判定枠に合わせて押すと少し左（遅れ）にずれて反映されていた。
-            // 判定時刻を「いま画面に映っている譜面の時刻」にそろえる。INPUT_SYNC_EXTRA_MS で微調整可（+で判定が早め＝ノーツがより右で反映 / -で遅め）
-            const _frameAge = performance.now() - frameElapsedAt;
-            const elapsedTime = (frameElapsedAt > 0 && _frameAge >= 0 && _frameAge < 50)
-                ? frameElapsed - INPUT_SYNC_EXTRA_MS - inputLag - touchOfs
-                : getGameTime() - offset - _pressLag - inputLag - touchOfs;
-            // 判定・音符を消す・エフェクトは、オートプレイと同じくゲームループの中でまとめて処理する（イベントの中で重い処理をしない）。
-            // 押した「時刻」はここで確定させる（フレームを待っても判定の精度は変わらない）。SEと太鼓の光は上で済んでいる。
-            pendingHits.push({ keyId: hitKeyId, keyType: keyType, elapsedTime: elapsedTime });
-        }
-        // 押された打鍵を、毎フレームの頭（描画の前）に処理する：オートプレイが音符を打つのと同じ場所・同じ順序。
-        // 叩いた音符の消去・判定・エフェクトが、そのフレームの描画にそのまま反映される。
-        let pendingHits = [];
-        function processPendingHits() {
-            if (pendingHits.length === 0) return;
-            const q = pendingHits; pendingHits = [];
-            for (const h of q) { try { processKeyHit(h.keyId, h.keyType, h.elapsedTime); } catch (e) { console.error(e); } }
-        }
-        function processKeyHit(hitKeyId, keyType, elapsedTime) {
+            const elapsedTime = getGameTime() - offset - _pressLag - inputLag - touchOfs;
+            // 手動SE：キーを押した瞬間にそのまま鳴らす（SEの遅れ補正・SEオフセットは使わない＝0固定）
             const seOfs = 0;
-            if (elapsedTime < -500) return;
+            // （SEは上で、キーを押した直後に鳴らし済み）
+            if (elapsedTime < -500) return;   // 判定の対象になるのは最初の音符の少し前から（SEだけ鳴らして終了）   // 押した瞬間に最優先でSE（以下の各分岐ではオートSEのときだけ従来どおり鳴らす）
 
              let activeLongNote = null;
             for (let i = lastCheckedNoteIndex; i < hitObjects.length; i++) {
@@ -6172,7 +5709,6 @@
 
             if (activeLongNote) {
                 if (activeLongNote.type === 'roll') {
-                    if (isAutoSE) playHitSound(keyType, 0);   // 連打：通常と同じく、叩いた瞬間にSEを鳴らす（自動SEのときも）
                     spawnRollEffect(activeLongNote, keyType);   // 打った瞬間に音符を飛ばす（次のフレームを待たない）
                     // ニジイロ配点: 連打は大小問わず1打100点・ゴーゴー倍率なし
                     score += 100;
@@ -6341,7 +5877,7 @@
             pressedKeys.delete(e.key.toUpperCase());
         });
 
-        function checkMisses(elapsedTime) { for (let i = lastCheckedNoteIndex; i < hitObjects.length; i++) { const note = hitObjects[i]; if (note.judged || !isNoteActive(note)) { continue; } if (note.time > elapsedTime + HIT_WINDOW_BAD) break; if (note.type !== 'balloon' && note.type !== 'roll') { if (elapsedTime > note.time + HIT_WINDOW_BAD) { note.missed = true; handleJudgment('fuka', note); } } else { if (elapsedTime > note.endTime) { if (note.type === 'roll' && note.hitsMade > 0) rollCounterClearTime = note.endTime + 1000; note.passed = true; note.judged = true; } } } }
+        function checkMisses(elapsedTime) { for (let i = lastCheckedNoteIndex; i < hitObjects.length; i++) { const note = hitObjects[i]; if (note.judged || !isNoteActive(note)) { continue; } if (note.time > elapsedTime + HIT_WINDOW_BAD) break; if (note.type !== 'balloon' && note.type !== 'roll') { if (elapsedTime > note.time + HIT_WINDOW_BAD) { note.missed = true; handleJudgment('fuka', note); note.passed = true; } } else { if (elapsedTime > note.endTime) { if (note.type === 'roll' && note.hitsMade > 0) rollCounterClearTime = note.endTime + 1000; note.passed = true; note.judged = true; } } } }
         // --- ノルマゲージ（Better-taiko-web の gamerules.js / game.js と同じ計算） ---
         // ・ゲージは 0〜10000。良/可/不可ごとの増減は「総音符数」と難易度から決まる（soulPoints）。
         // ・ゲージ表示は 1/50 刻み（floor(gauge/200)/50）、クリア判定もその値で行う。
@@ -6495,6 +6031,9 @@
         }
         function getFxPoints() {
             if (!fxPointsCache) fxPointsCache = computeFxPoints();
+            const _P = fxPointsCache;
+            _P.jx = _P.left + JUDGE_POINT_X;   // #JPOSSCROLL で判定枠が動いても、花火・音符の飛ぶ位置が追従する
+            if (_P._pj !== _P.jx) { _P._pj = _P.jx; _P.path = null; _P.fc = null; }   // 飛ぶ音符の軌道は、今の判定枠の位置から作り直す
             return fxPointsCache;
         }
         function computeFxPoints() {
@@ -6513,7 +6052,7 @@
             }
             let soulScale = 1;
             if (g && g.style.display !== 'none' && g.offsetWidth) soulScale = g.getBoundingClientRect().width / g.offsetWidth / stageK;
-            return { jx, jy, sx, sy, h: NOTE_UNIT * 2, soulScale };
+            return { jx, jy, sx, sy, h: NOTE_UNIT * 2, soulScale, left: jx - JUDGE_POINT_X };
         }
         // 花火・飛ぶ音符の要素は、打つたびに作って消すと描画レイヤーの生成・破棄でカクつくので、使い終わったものを隠して使い回す
         const _fxPools = {};
@@ -6692,11 +6231,23 @@
             const a = d.animate(frames, { duration: 560, easing: 'linear', fill: 'forwards' });
             a.onfinish = () => { onArrive(); const last = frames[frames.length - 1].transform; const f = d.animate([{ transform: last, opacity: 1 }, { transform: last, opacity: 0 }], { delay: 300, duration: 200, easing: 'linear', fill: 'forwards' }); f.onfinish = () => { try { a.cancel(); f.cancel(); } catch (e) {} fxFree(d); }; }; // 魂に届いたら0.3秒そのまま残り、続く0.2秒でだんだん薄くなって消える（合計0.5秒）
         }
+        // 【超高密度対策】花火・飛ぶ音符などはDOMとアニメーションで作るので、1秒に数十回も出すと重くなる。
+        // 250msに出す数に上限を設ける（1秒に約24打まで＝普通の密度では何も間引かれない。超高密度のときだけ一部の演出を省く。判定・得点・SEは変わらない）
+        const _fxT = {};
+        const FX_THROTTLE = false;   // true にすると、超高密度のとき花火などを間引く（見た目が変わるので、今は無効＝演出は元のまま）
+        function fxAllow(max, key) {
+            if (!FX_THROTTLE) return true;
+            const a = _fxT[key] || (_fxT[key] = []), n = performance.now();
+            while (a.length && n - a[0] > 250) a.shift();
+            if (a.length >= max) return false;
+            a.push(n); return true;
+        }
         function spawnHitEffect(type, isBig, judgement) {
             judgeFlash = { big: !!isBig, t: performance.now(), white: judgement === 'ka' };   // 「可」は白く光る
             if (dom.gameContainer.style.display === 'none') return;
             const layer = getFxLayer();
             if (layer.childElementCount > 200) return;
+            if (!fxAllow(6, 'hit')) return;
             const P = getFxPoints();
             const dia = P.h * (isBig ? 0.5836 : 0.385);
             const isKa = judgement === 'ka';   // 「可」：白い花火（音符の色は変えない）
@@ -6711,6 +6262,7 @@
             if (dom.gameContainer.style.display === 'none') return;
             const layer = getFxLayer();
             if (layer.childElementCount > 150) return;
+            if (!fxAllow(10, 'roll')) return;
             const P = getFxPoints();
             const big = !!note.isBig;
             fxFly(layer, P, P.h * (big ? 0.5836 : 0.385), keyType === 'katsu' ? '#46B6B6' : '#F83838', () => fxBurst(layer, P.sx, P.sy, big ? 1.25 : 1, big ? 4 : 3, true), big); // 大連打は大音符と同じ大きさで飛ぶ
@@ -6814,7 +6366,9 @@
             if (!im) { im = new Image(); im.src = g.src; im.style.cssText = `display:block;width:${g.w * JUDGMENT_IMG_SCALE}px;height:${g.h * JUDGMENT_IMG_SCALE}px;`; _judgImgCache[text] = im; }
             return im;
         }
+        let _lastJText = '', _lastJT = 0;
         function showJudgment(text) {
+            { const _jn = performance.now(); if (text === _lastJText && _jn - _lastJT < 40) return; _lastJText = text; _lastJT = _jn; }   // 超高密度：同じ判定文字を1/25秒以内に出し直しても見た目は同じなので省く
             const el = dom.judgmentTextElement; const g = JUDGMENT_IMGS[text];
             if (g) { el.replaceChildren(getJudgmentImg(text, g)); } else { el.textContent = text; }
             let as = el._ja;   // 前に取ったアニメを使い回す（毎回 getAnimations() を呼ぶと、そのたびにスタイルの再計算が走る）
@@ -6927,8 +6481,6 @@
                 pauseStartTime = performance.now(); 
                 pausedTime = dom.audioPlayer.currentTime;
                 stopMusic();
-                cancelScheduledAutoSE(heldGameTime);
-                pendingHits = [];
                 dom.audioPlayer.pause(); 
                 if (selectedBackgroundType === 'video' && availableBackgrounds.video) dom.backgroundVideo.pause(); 
                 dom.gameContainer.classList.remove('playing'); 
@@ -6954,7 +6506,7 @@
                         if (seq !== resumeSeq || runId !== gameRunId || !isGameRunning || isPaused) return;
                         const ctxStart = audioContext.currentTime + lead;
                         ctxZero = ctxStart - heldGameTime / 1000;
-                        lastCtxSample = -1; lastSmoothSyncPerf = 0; clockFrozen = false; tgtFilt = null; fixedMapReset();
+                        lastCtxSample = -1; lastSmoothSyncPerf = performance.now(); clockFrozen = !waitVideo; tgtFilt = null; fixedMapReset();   // 再開直後は譜面の位置を動かさない（初回の合わせ直しで譜面が飛んでカクつくのを防ぐ）
                         clockReleaseCtx = ctxStart;
                         syncGateCtx = ctxStart + 0.35;   // 出力が安定するまでは音声時計で補正しない（開始時と同じ）
                         scheduleMusic(ctxStart, heldGameTime - audioClockOffsetMs);
@@ -6969,7 +6521,7 @@
                             vEl.removeEventListener('playing', release); clearTimeout(vTimer);
                             requestAnimationFrame(ts => {   // 描画フレームの時刻でつなぐ（解除の瞬間に譜面が戻らない）
                                 if (seq !== resumeSeq || runId !== gameRunId || isPaused || !clockHeld) return;
-                                smoothZero = Math.min(ts, performance.now()) - heldGameTime; smoothSynced = true; lastSmoothSyncPerf = 0; clockFrozen = false;
+                                smoothZero = Math.min(ts, performance.now()) - heldGameTime; smoothSynced = true; lastSmoothSyncPerf = performance.now(); clockFrozen = false;
                                 clockHeld = false;
                             });
                         };
@@ -7023,6 +6575,7 @@
                     }, vDelay);
                 }
                 dom.gameContainer.classList.add('playing'); 
+                smFrameTs = 0; lastRafTs = 0;   // 一時停止中の空白を引きずらない
                 animationFrameId = requestAnimationFrame(gameLoop); 
                 dom.pauseOverlay.style.display = 'none'; 
             } 
@@ -7087,18 +6640,11 @@
         });
 
         function retryGame() { 
-            gameRunId++; clockHeld = false; resumeSeq++; stopMusic();
+            gameRunId++; resumeSeq++; clockHeld = false; clockFrozen = false; tgtFilt = null; stopMusic();
             isGameRunning = false; 
-            isPaused = false;   // ポーズ中にやり直しても、前のポーズの状態を持ち越さない（新規開始と同じ状態から始める）
             if(animationFrameId) cancelAnimationFrame(animationFrameId); 
-            // 前回プレイの時計・描画ペース・鳴っている音の状態をすべて捨てる（ポーズ→やり直しで、古い値が残って最初のノーツが乱れるのを防ぐ）
-            try { clockFrozen = false; tgtFilt = null; trkHave = false; trkMin = Infinity; trkT0 = 0; fixedMapReset(); } catch (e) {}
-            try { lastRafTs = 0; smFrameTs = 0; _dtCount = 0; paceReset(); pace.skip = false; capN = 0; capCtr = 0; forceDrawOnce = false; } catch (e) {}
-            try { for (const v of seVoices.splice(0)) { try { v.stop(); } catch (e) {} } } catch (e) {}
             dom.audioPlayer.pause(); 
-            // <audio> を load() し直すと、曲全体を読み込み・デコードし直すので、やり直し直後のメインスレッドが固まってノーツがカクつく。
-            // Web Audio で鳴らしているときは <audio> を使わないので読み直さない（先頭に戻すだけ）
-            if (useWebAudioMusic) { try { dom.audioPlayer.currentTime = 0; } catch (e) {} } else { dom.audioPlayer.load(); }
+            dom.audioPlayer.load();
             if (selectedBackgroundType === 'video' && dom.backgroundVideo) dom.backgroundVideo.pause(); 
             dom.pauseOverlay.style.display = 'none'; 
             dom.resultsOverlay.style.display = 'none'; 
@@ -7231,6 +6777,7 @@
         let videoSoundAudible = false;   // 背景が動画のとき true：音声ファイルの音楽は消音し（時計用に裏では動かす）、動画の音だけを鳴らす
         function bgVideoOwnsSound() { return videoSoundOn || videoSoundAudible; }
         let videoSyncMuted = false;   // 消音の背景動画を、音声ファイル基準の譜面の時計に合わせ続ける（スマホ用）
+        const VIDEO_AUDIO_IS_CLOCK = true;   // true：背景が動画のとき、動画の音を譜面の時計の基準にする（聞こえる音とノーツが揃う）。false：従来どおり音声ファイル基準で動画を追従させる
         const PC_AUDIO_CLOCK = true;   // PCでも譜面の時計を音声ファイル基準にする（true）。動画の再生開始・デコード遅延は端末ごとに違うため、動画の音を基準にすると端末ごとにオフセットがずれる。音声ファイルが読めない時だけ従来どおり動画の音
         const MOBILE_AUDIO_CLOCK = true;   // スマホの譜面の時計を、音声ファイル基準にする（true）か、PCと同じ動画の音基準にする（false）
         const IS_MOBILE_UA = (() => {
@@ -7266,35 +6813,43 @@
         // 動画の再生開始は setTimeout と動画デコーダの立ち上がりで毎回数十〜数百msずれるため、放っておくとプレイのたびに音符との合い方が変わる。
         // 動画の再生位置が「あるべき位置」からずれたら、再生速度をごくわずかに変えて滑らかに追従させる（大きくずれた時だけシーク）。
         let lastVideoSyncPerf = 0, lastVideoSeekPerf = 0, videoPlayStartPerf = 0;   // videoPlayStartPerf：動画の再生を始めた時刻。始めの数秒は素早く合わせる
+        let vdSamples = [];   // 直近の「動画の位置 − あるべき位置」の標本（毎フレーム）
         function syncBgVideoToClock(gameMs) {
             if (!videoSoundOn && !videoSyncMuted) return;
             const vEl = dom.backgroundVideo;
-            if (!vEl || vEl.paused || vEl.ended || vEl.seeking || vEl.readyState < 2) return;
+            if (!vEl || vEl.paused || vEl.ended || vEl.seeking || vEl.readyState < 2) { vdSamples.length = 0; return; }
             const nowP = performance.now();
-            const young = false;            // 再生開始から8秒間は、動画の立ち上がり遅れ（数十〜数百ms）を素早く追い込む
-            if (nowP - lastVideoSyncPerf < (young ? 120 : 400)) return;   // 通常は0.4秒に1回（スマホで重くならないように）。開始直後だけ細かく確認
-            lastVideoSyncPerf = nowP;
             const vt = gameMs - videoStartGameMs;                      // 動画が始まってからの譜面時間(ms)
-            if (vt < (young ? 150 : 400)) return;                      // 開始直後の立ち上がり中は触らない
+            if (vt < 400) { vdSamples.length = 0; return; }            // 開始直後の立ち上がり中は触らない
             const expected = videoBaseSec + vt / 1000;
             const dur = isFinite(vEl.duration) ? vEl.duration : Infinity;
             if (expected > dur - 0.5) return;
-            const drift = vEl.currentTime - expected;                  // マイナス＝動画が遅れている
-            const ad = Math.abs(drift);
             if (videoSoundOn) {   // 動画の音が基準のときは、時計のほうが動画に合うので、再生速度は変えない（1.5秒以上ずれた時だけ位置を戻す）
+                if (nowP - lastVideoSyncPerf < 400) return;
+                lastVideoSyncPerf = nowP;
+                const drift0 = vEl.currentTime - expected;
                 if (vEl.playbackRate !== 1) vEl.playbackRate = 1;
-                if (ad > 1.5 && nowP - lastVideoSeekPerf > 3000) { lastVideoSeekPerf = nowP; try { vEl.currentTime = expected + 0.08; } catch (e) {} }
+                if (Math.abs(drift0) > 1.5 && nowP - lastVideoSeekPerf > 3000) { lastVideoSeekPerf = nowP; try { vEl.currentTime = expected + 0.08; } catch (e) {} }
                 return;
             }
+            // ここから：音は動画から鳴っていて、譜面の時計は音声ファイル側（videoSyncMuted）。
+            // 【ズレ防止】以前は「0.12秒未満のズレは直さない」「0.4秒に1回しか見ない」ため、動画の音と譜面が最大0.1秒ほどずれたまま残り、
+            // しかもその量がプレイごとに変わるので、オフセットを変えても合わせられなかった。
+            // 動画の再生位置(currentTime)は更新が粗く、古い値は必ず「遅れる方向」にしか出ない。そこで毎フレームの標本の最大値（＝一番新しい値）を使い、
+            // 小さなズレも連続的に（比例して）速度を変えて消す。ズレがほぼ0になれば速度は1に戻る。
+            vdSamples.push({ t: nowP, d: vEl.currentTime - expected });
+            while (vdSamples.length && nowP - vdSamples[0].t > 250) vdSamples.shift();
+            if (nowP - lastVideoSyncPerf < 120) return;                // 判定は0.12秒に1回（速度の変更は軽いので、スマホでも問題なし）
+            lastVideoSyncPerf = nowP;
+            if (vdSamples.length < 3) return;
+            let drift = -Infinity;
+            for (const sm of vdSamples) if (sm.d > drift) drift = sm.d;   // マイナス＝動画が遅れている
+            const ad = Math.abs(drift);
             // 大きくずれた時だけシーク（シークはスマホでは重いので、間隔をあけて、本当に大きい時だけ）
-            if (ad > (young ? 0.25 : 0.6) && nowP - lastVideoSeekPerf > (young ? 1200 : 3000)) { lastVideoSeekPerf = nowP; try { vEl.currentTime = expected + 0.08; } catch (e) {} vEl.playbackRate = 1; return; }
-            // スマホ（消音の動画を譜面の時計に合わせる側）：PCと違い動画の再生開始の遅れを自分で埋める必要があるので、ごく小さく速度を変えて寄せる。
-            // 変え幅は小さく(±2〜4%)、一度変えたらずれが小さくなるまで同じ速度を保つ（行ったり来たりしない）。シークは大きくずれた時だけ。
+            if (ad > 0.6 && nowP - lastVideoSeekPerf > 3000) { lastVideoSeekPerf = nowP; vdSamples.length = 0; try { vEl.currentTime = expected + 0.08; } catch (e) {} vEl.playbackRate = 1; return; }
             let rate = 1;
-            if (ad >= 0.3) rate = drift < 0 ? 1.04 : 0.96;
-            else if (ad >= 0.12) rate = drift < 0 ? 1.02 : 0.98;
-            else if (vEl.playbackRate !== 1 && ad >= 0.04 && (vEl.playbackRate > 1) === (drift < 0)) rate = vEl.playbackRate > 1 ? 1.02 : 0.98;
-            if (vEl.playbackRate !== rate) vEl.playbackRate = rate;
+            if (ad >= 0.005) rate = 1 - Math.max(-0.06, Math.min(0.06, drift * 0.6));   // 動画が遅れていれば速く、進んでいれば遅く（ズレに比例・最大±6%）
+            if (Math.abs(vEl.playbackRate - rate) > 0.002 || (rate === 1 && vEl.playbackRate !== 1)) vEl.playbackRate = rate;
         }
         // --- 背景動画の画質の自動調整 ---
         // コマ落ち（動画の落ちたフレーム）やゲーム画面の描画の遅れを監視し、重いと判断したら背景動画の描画解像度を段階的に下げる。
