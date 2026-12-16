@@ -3,27 +3,37 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>テキストファイルをUTF-8に変換</title>
+    <title>テキストファイルの文字コード変換</title>
     <style>
         body {
             font-family: 'Segoe UI', Meiryo, system-ui, -apple-system, sans-serif;
-            background-color: #f4f7f6;
+            background-color: #fff;
             color: #333;
             display: flex;
             justify-content: center;
             align-items: flex-start;
-            padding-top: 200px;
+            padding: 20px;
             box-sizing: border-box;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
-            overflow: hidden;
+            overflow: hidden; /* ページ全体はスクロールさせない */
         }
         .container {
+            /* 画面の中央に固定 */
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-sizing: border-box;
+            /* 画面に収まらない場合はパネル内でスクロール */
+            max-height: calc(100vh - 20px);
+            max-height: calc(100dvh - 20px);
+            overflow-y: auto;
             background-color: #fff;
             padding: 30px;
             border-radius: 10px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-            width: 100%;
+            box-shadow: 0 4px 15px rgba(0,0,0,0);
+            width: calc(100% - 20px);
             max-width: 400px;
         }
         h1 {
@@ -41,7 +51,7 @@
             font-weight: bold;
             font-size: 0.9rem;
         }
-        input[type="file"], select {
+        input[type="file"], input[type="text"], select {
             width: 100%;
             padding: 10px;
             border: 1px solid #ccc;
@@ -80,25 +90,127 @@
         .success { color: #27ae60; }
         .error { color: #c0392b; }
         .info { color: #888; }
+        .file-box {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .file-button {
+            width: auto;
+            flex-shrink: 0;
+            margin: 0;
+            padding: 2px 8px;
+            background-color: #efefef;
+            color: #000;
+            border: 1px solid #767676;
+            border-radius: 3px;
+            font-size: 0.85rem;
+            font-weight: normal;
+        }
+        .file-button:hover {
+            background-color: #e5e5e5;
+        }
+        .file-status {
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+        /* 入力欄の大きさを統一 */
+        .file-box, input[type="text"], select {
+            width: 100%;
+            height: 44px;
+            box-sizing: border-box;
+        }
+        .file-box {
+            padding-top: 0;
+            padding-bottom: 0;
+        }
+        /* 長押しで文字を選択できないようにする */
+        body {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        /* zip名の入力欄は編集できるように選択を許可 */
+        input[type="text"] {
+            -webkit-user-select: text;
+            user-select: text;
+            -webkit-touch-callout: default;
+        }
+        /* タッチした時の青い点滅をなくす */
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h1>UTF-8 変換ツール</h1>
+    <h1>文字コード変換ツール</h1>
 
     <div class="form-group">
         <label for="fileInput">変換するファイルを選択</label>
-        <input type="file" id="fileInput">
+        <input type="file" id="fileInput" hidden>
+        <div class="file-box">
+            <button type="button" class="file-button" id="fileButton">ファイルを選択</button>
+            <span class="file-status" id="fileStatus">選択されていません</span>
+        </div>
+    </div>
+
+    <!-- 非表示（自動判定を使用） -->
+    <div class="form-group" style="display: none;">
+        <label for="encoding">元の文字コード（変換前）</label>
+        <select id="encoding">
+            <option value="auto" selected>自動判定（日本語・Unicode）</option>
+            <option value="Shift_JIS">Shift-JIS / ANSI (日本語)</option>
+            <option value="EUC-JP">EUC-JP</option>
+            <option value="ISO-2022-JP">ISO-2022-JP (JIS)</option>
+            <option value="UTF-8">UTF-8</option>
+            <option value="UTF-16LE">UTF-16 LE</option>
+            <option value="UTF-16BE">UTF-16 BE</option>
+            <option value="UTF-32LE">UTF-32 LE</option>
+            <option value="UTF-32BE">UTF-32 BE</option>
+            <option value="GBK">ANSI 簡体字中国語 (GBK)</option>
+            <option value="Big5">ANSI 繁体字中国語 (Big5)</option>
+            <option value="EUC-KR">ANSI 韓国語 (CP949)</option>
+            <option value="windows-1252">ANSI 西欧 (1252)</option>
+            <option value="windows-1250">ANSI 中欧 (1250)</option>
+            <option value="windows-1251">ANSI キリル (1251)</option>
+            <option value="windows-1253">ANSI ギリシャ (1253)</option>
+            <option value="windows-1254">ANSI トルコ (1254)</option>
+            <option value="windows-1255">ANSI ヘブライ (1255)</option>
+            <option value="windows-1256">ANSI アラビア (1256)</option>
+            <option value="windows-1257">ANSI バルト (1257)</option>
+            <option value="windows-1258">ANSI ベトナム (1258)</option>
+            <option value="windows-874">ANSI タイ (874)</option>
+        </select>
     </div>
 
     <div class="form-group">
-        <label for="encoding">元の文字コード（変換前）</label>
-        <select id="encoding">
-            <option value="Shift_JIS" selected>Shift-JIS (Windowsの標準)</option>
-            <option value="EUC-JP">EUC-JP</option>
-            <option value="UTF-8">UTF-8</option>
+        <label for="audioInput">一緒にzipにする音声ファイル（任意・複数可）</label>
+        <input type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma" multiple hidden>
+        <div class="file-box">
+            <button type="button" class="file-button" id="audioButton">ファイルを選択</button>
+            <span class="file-status" id="audioStatus">選択されていません</span>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="outputEncoding">変換後の文字コード</label>
+        <select id="outputEncoding">
+            <option value="UTF-8" selected>UTF-8（日本語）</option>
+            <option value="Shift_JIS">ANSI（日本語）</option>
         </select>
+    </div>
+
+    <div class="form-group">
+        <label for="zipName">zipファイル名（任意）</label>
+        <input type="text" id="zipName" placeholder="空欄ならテキストファイルと同じ名前">
     </div>
 
     <button id="convertBtn">変換して保存・共有</button>
@@ -107,6 +219,180 @@
 </div>
 
 <script>
+    // 変換時の注意（成功メッセージの後ろに表示）
+    let warning = "";
+
+    // バイト列を指定の文字コードで文字列にする
+    function decodeBytes(bytes, encoding, fatal = false) {
+        if (encoding.startsWith('UTF-32')) {
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            const little = encoding === 'UTF-32LE';
+            let text = "";
+            for (let i = 0; i + 3 < bytes.length; i += 4) {
+                const cp = view.getUint32(i, little);
+                text += String.fromCodePoint(cp <= 0x10FFFF ? cp : 0xFFFD);
+            }
+            if (bytes.length % 4) text += "\uFFFD";
+            return text.replace(/^\uFEFF/, "");
+        }
+        return new TextDecoder(encoding, { fatal }).decode(bytes);
+    }
+
+    // zipファイルを作る（無圧縮。entries は { name, bytes } の配列）
+    function createZip(entries) {
+        const crcTable = new Uint32Array(256).map((_, n) => {
+            for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+            return n;
+        });
+        const crc32 = (bytes) => {
+            let c = 0xFFFFFFFF;
+            for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+            return (c ^ 0xFFFFFFFF) >>> 0;
+        };
+        // [値, バイト数] の並びをバイト列にする
+        const header = (fields) => {
+            const out = [];
+            for (const [value, size] of fields) {
+                for (let i = 0; i < size; i++) out.push((value >>> (8 * i)) & 0xFF);
+            }
+            return new Uint8Array(out);
+        };
+
+        const now = new Date();
+        const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+        const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+
+        const parts = [], directory = [], used = new Set();
+        let offset = 0, directorySize = 0;
+
+        for (const entry of entries) {
+            // 同じ名前があれば番号を付ける
+            let name = entry.name;
+            for (let n = 2; used.has(name.toLowerCase()); n++) {
+                name = entry.name.replace(/(\.[^.]*)?$/, ` (${n})$1`);
+            }
+            used.add(name.toLowerCase());
+
+            const nameBytes = new TextEncoder().encode(name);
+            const size = entry.bytes.length;
+            // 0x0800 はファイル名がUTF-8であることを示す（日本語名の文字化け防止）
+            const common = [[20, 2], [0x0800, 2], [0, 2], [time, 2], [date, 2],
+                            [crc32(entry.bytes), 4], [size, 4], [size, 4], [nameBytes.length, 2], [0, 2]];
+
+            const local = header([[0x04034B50, 4], ...common]);
+            const central = header([[0x02014B50, 4], [20, 2], ...common,
+                                    [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]);
+            parts.push(local, nameBytes, entry.bytes);
+            directory.push(central, nameBytes);
+            offset += local.length + nameBytes.length + size;
+            directorySize += central.length + nameBytes.length;
+        }
+
+        const end = header([[0x06054B50, 4], [0, 2], [0, 2], [entries.length, 2], [entries.length, 2],
+                            [directorySize, 4], [offset, 4], [0, 2]]);
+        return new Blob([...parts, ...directory, end], { type: 'application/zip' });
+    }
+
+    // 文字コードの自動判定
+    function detectEncoding(b) {
+        if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return 'UTF-8';
+        if (b[0] === 0xFF && b[1] === 0xFE) return (b[2] === 0 && b[3] === 0) ? 'UTF-32LE' : 'UTF-16LE';
+        if (b[0] === 0xFE && b[1] === 0xFF) return 'UTF-16BE';
+        if (b[0] === 0 && b[1] === 0 && b[2] === 0xFE && b[3] === 0xFF) return 'UTF-32BE';
+
+        // BOMなしのUTF-16は 0x00 の位置で判定
+        let even = 0, odd = 0;
+        for (let i = 0; i < b.length; i++) {
+            if (b[i] === 0) (i % 2 ? odd++ : even++);
+        }
+        if (odd > b.length / 10 && odd > even) return 'UTF-16LE';
+        if (even > b.length / 10 && even > odd) return 'UTF-16BE';
+
+        // ISO-2022-JP はエスケープシーケンスで判定
+        if (b.every(x => x < 0x80) && b.some((x, i) => x === 0x1B && (b[i + 1] === 0x24 || b[i + 1] === 0x28))) {
+            return 'ISO-2022-JP';
+        }
+
+        // UTF-8 → Shift-JIS / EUC-JP の順に判定
+        try { decodeBytes(b, 'UTF-8', true); return 'UTF-8'; } catch (e) {}
+
+        let best = 'Shift_JIS', bestScore = -Infinity;
+        for (const enc of ['Shift_JIS', 'EUC-JP']) {
+            try {
+                const t = decodeBytes(b, enc, true);
+                const kana = (t.match(/[\u3001-\u30FF]/g) || []).length;
+                const half = (t.match(/[\uFF61-\uFF9F]/g) || []).length;
+                const score = kana * 2 - half;
+                if (score > bestScore) { best = enc; bestScore = score; }
+            } catch (e) {}
+        }
+        return best;
+    }
+
+    // ANSI用の「文字 → バイト」対応表を、ブラウザの読み込み機能から作る
+    function buildTable(encoding) {
+        const decoder = new TextDecoder(encoding, { fatal: true });
+        const table = new Map();
+        const add = (bytes) => {
+            try {
+                const ch = decoder.decode(new Uint8Array(bytes));
+                if ([...ch].length === 1 && ch !== "\uFFFD" && !table.has(ch)) table.set(ch, bytes);
+            } catch (e) {}
+        };
+        for (let i = 0; i < 256; i++) add([i]);
+
+        if (['Shift_JIS', 'GBK', 'Big5', 'EUC-KR'].includes(encoding)) {
+            const first = encoding === 'Big5' ? 0xA1 : 0x81;
+            for (let h = first; h <= 0xFE; h++) {
+                // Windowsと同じ割り当てにするため、重複領域は使わない
+                if (encoding === 'Shift_JIS' && (h === 0xED || h === 0xEE)) continue;
+                for (let l = 0x40; l <= 0xFE; l++) add([h, l]);
+            }
+        }
+
+        // Shift-JISで形の近い文字に置き換える（波ダッシュなど）
+        if (encoding === 'Shift_JIS') {
+            const similar = { "\u301C": "\uFF5E", "\u2016": "\u2225", "\u2212": "\uFF0D",
+                              "\u2014": "\u2015", "\u00A5": "\\", "\u203E": "~" };
+            for (const [from, to] of Object.entries(similar)) table.set(from, table.get(to));
+        }
+        return table;
+    }
+
+    // 文字列を指定の文字コードのバイト列にする
+    function encodeText(text, encoding) {
+        if (encoding === 'UTF-8') return { bytes: new TextEncoder().encode(text), missing: [] };
+        if (encoding === 'UTF-8-BOM') return { bytes: new TextEncoder().encode("\uFEFF" + text), missing: [] };
+
+        const table = buildTable(encoding);
+        const out = [], missing = [];
+        for (const ch of text) {
+            const code = table.get(ch);
+            if (code) {
+                out.push(...code);
+            } else {
+                out.push(0x3F); // 表せない文字は "?"
+                missing.push(ch);
+            }
+        }
+        return { bytes: new Uint8Array(out), missing };
+    }
+
+    // ファイルの選択ボタン
+    function setupFilePicker(name) {
+        const input = document.getElementById(name + 'Input');
+        // 枠全体のタッチで選択画面を開く（中のボタンのクリックもここに届く）
+        document.getElementById(name + 'Button').parentElement.addEventListener('click', () => input.click());
+        input.addEventListener('change', () => {
+            const files = input.files;
+            document.getElementById(name + 'Status').textContent =
+                files.length === 0 ? "選択されていません" :
+                files.length === 1 ? files[0].name : `${files.length}個のファイル`;
+        });
+    }
+    setupFilePicker('file');
+    setupFilePicker('audio');
+
     document.getElementById('convertBtn').addEventListener('click', async () => {
         const fileInput = document.getElementById('fileInput');
         const encoding = document.getElementById('encoding').value;
@@ -121,20 +407,42 @@
         }
 
         const file = fileInput.files[0];
-        
-        const readFileAsText = (file, encoding) => {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = () => reject(reader.error);
-                reader.readAsText(file, encoding);
-            });
-        };
+        const outputEncoding = document.getElementById('outputEncoding').value;
+        warning = "";
 
         try {
-            const text = await readFileAsText(file, encoding);
-            const blob = new Blob([text], { type: 'application/octet-stream' });
-            const fileForSharing = new File([blob], file.name, { type: blob.type });
+            const input = new Uint8Array(await file.arrayBuffer());
+            const source = encoding === 'auto' ? detectEncoding(input) : encoding;
+            const text = decodeBytes(input, source);
+            const { bytes, missing } = encodeText(text, outputEncoding);
+
+            if (encoding === 'auto') warning += `（判定: ${source}）`;
+            if (text.includes("\uFFFD")) warning += " ※読み込めない文字がありました。元の文字コードを確認してください。";
+            if (missing.length) {
+                const sample = [...new Set(missing)].slice(0, 10).join(" ");
+                warning += ` ※${missing.length}文字が変換先にないため「?」になりました: ${sample}`;
+            }
+
+            let blob = new Blob([bytes], { type: 'application/octet-stream' });
+            let outName = file.name;
+            let shareType = 'text/plain';
+
+            // 音声ファイルが選ばれていたら、まとめてzipにする
+            const audioFiles = Array.from(document.getElementById('audioInput').files);
+            if (audioFiles.length > 0) {
+                showMessage("zipを作成しています…", "info");
+                const entries = [{ name: file.name, bytes }];
+                for (const audio of audioFiles) {
+                    entries.push({ name: audio.name, bytes: new Uint8Array(await audio.arrayBuffer()) });
+                }
+                blob = createZip(entries);
+                // ファイル名に使えない文字は "_" に置き換え、".zip" は自動で付ける
+                const customName = document.getElementById('zipName').value
+                    .trim().replace(/\.zip$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+                outName = (customName || file.name.replace(/\.[^.]*$/, '') || file.name) + '.zip';
+                shareType = 'application/zip';
+            }
+            const fileForSharing = new File([blob], outName, { type: shareType });
 
             // ★★★【ここが修正点】★★★
             // file:// プロトコルでは共有APIが動かないため、そのチェックを追加
@@ -145,13 +453,14 @@
                 try {
                     await navigator.share({
                         files: [fileForSharing],
-                        title: file.name,
+                        title: outName,
                     });
                     showMessage("共有メニューから保存先を選択しました。", "success");
                 } catch (err) {
                     if (err.name !== 'AbortError') {
-                        console.error('Share failed:', err);
-                        showMessage("共有に失敗しました。", "error");
+                        // 共有できない場合は、そのままダウンロード保存に切り替える
+                        console.warn('Share failed:', err);
+                        downloadFile(blob, outName);
                     } else {
                         showMessage("共有がキャンセルされました。", "info");
                     }
@@ -160,15 +469,15 @@
             // 2. File System Access API (主に新しいPCブラウザ) が使えるかチェック
             else if ('showSaveFilePicker' in window) {
                 try {
-                    const handle = await window.showSaveFilePicker({ suggestedName: file.name });
+                    const handle = await window.showSaveFilePicker({ suggestedName: outName });
                     const writable = await handle.createWritable();
                     await writable.write(blob);
                     await writable.close();
-                    showMessage(`「${file.name}」が保存されました。`, "success");
+                    showMessage(`「${outName}」が保存されました。`, "success");
                 } catch (err) {
                     if (err.name !== 'AbortError') {
-                        console.error('Save failed:', err);
-                        showMessage("ファイルの保存に失敗しました。", "error");
+                        console.warn('Save failed:', err);
+                        downloadFile(blob, outName);
                     } else {
                         showMessage("保存がキャンセルされました。", "info");
                     }
@@ -176,25 +485,31 @@
             }
             // 3. 上記が使えない場合の従来のダウンロード方法
             else {
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = file.name;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-                showMessage(`変換完了: ${file.name} (ブラウザ設定場所に保存)`, "success");
+                downloadFile(blob, outName);
             }
 
         } catch (error) {
-            showMessage("ファイルの読み込みに失敗しました。", "error");
+            showMessage("ファイルの変換に失敗しました。", "error");
         }
     });
 
+    // ダウンロードで保存する
+    function downloadFile(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        // すぐに破棄すると保存できないブラウザがあるため、少し待つ
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        showMessage(`変換完了: ${name} (ブラウザ設定場所に保存)`, "success");
+    }
+
     function showMessage(text, type) {
         const messageDiv = document.getElementById('message');
-        messageDiv.textContent = text;
+        messageDiv.textContent = type === "success" ? text + warning : text;
         messageDiv.className = type;
     }
 </script>
