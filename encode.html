@@ -7,7 +7,7 @@
     <style>
         body {
             font-family: 'Segoe UI', Meiryo, system-ui, -apple-system, sans-serif;
-            background-color: #fff;
+            background-color: #f4f7f6;
             color: #333;
             display: flex;
             justify-content: center;
@@ -32,7 +32,7 @@
             background-color: #fff;
             padding: 30px;
             border-radius: 10px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
             width: calc(100% - 20px);
             max-width: 400px;
         }
@@ -72,8 +72,10 @@
             transition: background-color 0.3s;
             margin-top: 10px;
         }
+        @media (hover: hover) {
         button:hover {
             background-color: #2980b9;
+        }
         }
         button:disabled {
             background-color: #95a5a6;
@@ -111,8 +113,10 @@
             font-size: 0.85rem;
             font-weight: normal;
         }
+        @media (hover: hover) {
         .file-button:hover {
             background-color: #e5e5e5;
+        }
         }
         .file-status {
             min-width: 0;
@@ -145,6 +149,10 @@
         /* タッチした時の青い点滅をなくす */
         * {
             -webkit-tap-highlight-color: transparent;
+        }
+        /* タップをすぐに反応させる */
+        button, .file-box {
+            touch-action: manipulation;
         }
     </style>
 </head>
@@ -393,6 +401,22 @@
     setupFilePicker('file');
     setupFilePicker('audio');
 
+    // キーボード表示中でもボタンの位置がずれないようにする（1回のタップで押せる）
+    for (const type of ['pointerdown', 'mousedown']) {
+        document.getElementById('convertBtn').addEventListener(type, (e) => e.preventDefault());
+    }
+
+    // タップ対策：指を離した時点で、すぐにクリックを実行する
+    document.getElementById('convertBtn').addEventListener('touchend', (e) => {
+        const button = e.currentTarget;
+        const touch = e.changedTouches[0];
+        e.preventDefault(); // 通常のクリックとの二重実行を防ぐ
+        // ボタンの外で指を離した場合は何もしない
+        if (button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+            button.click();
+        }
+    });
+
     document.getElementById('convertBtn').addEventListener('click', async () => {
         const fileInput = document.getElementById('fileInput');
         const encoding = document.getElementById('encoding').value;
@@ -410,7 +434,13 @@
         const outputEncoding = document.getElementById('outputEncoding').value;
         warning = "";
 
+        // 1回目のタップが分かるように表示し、処理中の連打を防ぐ
+        const button = document.getElementById('convertBtn');
+        button.disabled = true;
+        showMessage("変換中…", "info");
+
         try {
+            await new Promise(resolve => setTimeout(resolve, 30)); // 表示を先に更新する
             const input = new Uint8Array(await file.arrayBuffer());
             const source = encoding === 'auto' ? detectEncoding(input) : encoding;
             const text = decodeBytes(input, source);
@@ -490,6 +520,8 @@
 
         } catch (error) {
             showMessage("ファイルの変換に失敗しました。", "error");
+        } finally {
+            button.disabled = false;
         }
     });
 
