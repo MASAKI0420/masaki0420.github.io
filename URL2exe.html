@@ -5855,6 +5855,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -5917,6 +5918,7 @@ namespace WebToExeApp
             Directory.CreateDirectory(profileDir);
 
             Process proc = null;
+            bool isBrowser = !string.IsNullOrEmpty(browserExe);
             if (!string.IsNullOrEmpty(browserExe))
             {
                 string args = string.Format(
@@ -5936,6 +5938,15 @@ namespace WebToExeApp
                 proc = Process.Start(psi);
             }
 
+            if (isBrowser && proc != null)
+            {
+                StartQuitHotkey(proc);
+                if (!OfflineMode)
+                {
+                    proc.WaitForExit();
+                }
+            }
+
             if (OfflineMode)
             {
                 WaitUntilClosed(proc);
@@ -5952,6 +5963,67 @@ namespace WebToExeApp
                 {
                 }
             }
+        }
+
+        // Shift+Esc: quit while this app's window is fullscreen
+        private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
+        private static HookProc _hookProc;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WinRect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWindowsHookEx(int idHook, HookProc fn, IntPtr hMod, uint threadId);
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hook, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr GetModuleHandle(string name);
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out WinRect rect);
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        private static void StartQuitHotkey(Process proc)
+        {
+            int browserPid = proc.Id;
+            Thread t = new Thread(delegate()
+            {
+                _hookProc = delegate(int nCode, IntPtr wParam, IntPtr lParam)
+                {
+                    int msg = wParam.ToInt32();
+                    if (nCode >= 0 && (msg == 0x100 || msg == 0x104)
+                        && Marshal.ReadInt32(lParam) == 0x1B
+                        && (GetAsyncKeyState(0x10) & 0x8000) != 0
+                        && (GetAsyncKeyState(0x11) & 0x8000) == 0)
+                    {
+                        IntPtr hWnd = GetForegroundWindow();
+                        uint pid;
+                        GetWindowThreadProcessId(hWnd, out pid);
+                        WinRect r;
+                        if (pid == (uint)browserPid && GetWindowRect(hWnd, out r))
+                        {
+                            System.Drawing.Rectangle b = Screen.FromHandle(hWnd).Bounds;
+                            if (r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom)
+                            {
+                                PostMessage(hWnd, 0x10, IntPtr.Zero, IntPtr.Zero);
+                                return new IntPtr(1);
+                            }
+                        }
+                    }
+                    return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+                };
+                SetWindowsHookEx(13, _hookProc, GetModuleHandle(null), 0);
+                Application.Run();
+            });
+            t.IsBackground = true;
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
         }
 
         private static byte[] LoadEmbeddedHtml()
@@ -6186,6 +6258,11 @@ async function createWindow() {
   });
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape' && input.shift && mainWindow.isFullScreen()) {
+      event.preventDefault();
+      app.quit();
+      return;
+    }
     if (input.type === 'keyDown' && input.key === 'F11') {
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
       event.preventDefault();
@@ -6326,10 +6403,47 @@ function w2eMacLauncher(e){
   let L=["#!/bin/bash",'CONTENTS="$(cd "$(dirname "$0")/.." && pwd)"','DATA="$HOME/.web2app/'+w2eMacId(e)+'"','mkdir -p "$DATA/Profile"'];
   if(off)L.push('cp -f "$CONTENTS/Resources/app.html" "$DATA/app.html"','P="$DATA/app.html"','P="${P//\\%/%25}"','P="${P// /%20}"','P="${P//\\#/%23}"','P="${P//\\?/%3F}"','URL="file://$P"'+q(Tg(e)),'FALLBACK="$DATA/app.html"');
   else L.push("URL="+q(Bd(e.targetUrl,e)),'FALLBACK="$URL"');
+  if(r.fullscreen)L.push(
+  "# フルスクリーン時: Shift+Esc でアプリを終了",
+  "run_fullscreen(){",
+  '  local BIN="$1" D PID MSG TID SID=""',
+  '  D="$(mktemp -d "$DATA/pipe.XXXXXX")" || return 1',
+  '  mkfifo "$D/in" "$D/out" || return 1',
+  '  exec 5<>"$D/in" 6<>"$D/out"',
+  '  rm -rf "$D"',
+  '  "$BIN" --remote-debugging-pipe --user-data-dir="$DATA/Profile" --app="$URL" '+f.join(" ")+' 3<&5 4>&6 5>&- 6>&- >/dev/null 2>&1 &',
+  '  PID=$!',
+  `  local JS="(window.__w2e||(window.__w2e={q:0},addEventListener('keydown',function(e){if(e.key=='Escape'&&e.shiftKey){e.preventDefault();window.__w2e.q=1}},true)),window.__w2e.q?'W2E_QUIT':'W2E_WAIT')"`,
+  '  while kill -0 "$PID" 2>/dev/null; do',
+  '    if [ -z "$SID" ]; then',
+  `      printf '%s\\0' '{"id":1,"method":"Target.getTargets"}' >&5`,
+  '    else',
+  `      printf '{"id":3,"sessionId":"%s","method":"Runtime.evaluate","params":{"returnByValue":true,"expression":"%s"}}\\0' "$SID" "$JS" >&5`,
+  '    fi',
+  '    while IFS= read -r -d "" -t 2 MSG <&6; do',
+  '      case "$MSG" in',
+  `        *'"id":1,'*)`,
+  `          TID="$(printf '%s' "$MSG" | tr '{' '\\n' | grep '"type":"page"' | sed -n 's/.*"targetId":"\\([^"]*\\)".*/\\1/p' | head -n 1)"`,
+  `          [ -n "$TID" ] || break`,
+  `          printf '{"id":2,"method":"Target.attachToTarget","params":{"targetId":"%s","flatten":true}}\\0' "$TID" >&5 ;;`,
+  `        *'"id":2,'*)`,
+  `          SID="$(printf '%s' "$MSG" | sed -n 's/.*"sessionId":"\\([^"]*\\)".*/\\1/p')"; break ;;`,
+  `        *W2E_QUIT*)`,
+  `          printf '%s\\0' '{"id":4,"method":"Browser.close"}' >&5`,
+  '          wait "$PID" 2>/dev/null; return 0 ;;',
+  `        *W2E_WAIT*) break ;;`,
+  `        *'"id":3,'*'"error"'*) SID=""; break ;;`,
+  '      esac',
+  '    done',
+  '    sleep 0.3',
+  '  done',
+  '  return 0',
+  '}');
   L.push('for ROOT in "$HOME/Applications" "/Applications"; do',
   '  for NAME in "Google Chrome" "Microsoft Edge" "Brave Browser" "Chromium"; do',
   '    BIN="$ROOT/$NAME.app/Contents/MacOS/$NAME"',
   '    if [ -x "$BIN" ]; then',
+  ...(r.fullscreen?['      run_fullscreen "$BIN" && exit 0']:[]),
   '      nohup "$BIN" --user-data-dir="$DATA/Profile" --app="$URL" '+f.join(" ")+' >/dev/null 2>&1 &',
   '      exit 0','    fi','  done','done',
   '# Chrome系ブラウザが無い場合は既定のブラウザで開く','open "$FALLBACK"','');
