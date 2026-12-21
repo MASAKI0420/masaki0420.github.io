@@ -135,8 +135,7 @@
       border-radius: var(--radius);
     }
 
-    .compose-sticky {
-      display: none;
+    .sticky-top {
       position: sticky;
       top: 0;
       z-index: 30;
@@ -144,6 +143,7 @@
       border-bottom: 1px solid var(--border);
       padding: 10px 0;
     }
+    .compose-sticky { display: none; margin-top: 8px; }
     .compose { display: flex; gap: 6px; align-items: center; }
     .compose-count { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
     .compose input {
@@ -216,9 +216,6 @@
 
   <div class="controls">
     <div class="container controls-inner">
-      <div class="search-box">
-        <input id="searchInput" type="search" placeholder="コード・説明（例: E000, Aボタン, ポインター, 予約済み）で検索..." />
-      </div>
       <div class="tabs" id="categoryTabs">
         <button class="tab" data-cat="all">すべて</button>
         <button class="tab" data-cat="ds">DS / DSi系 (E000–E03F)</button>
@@ -232,6 +229,12 @@
     </div>
   </div>
 
+  <div class="sticky-top" id="stickyTop">
+    <div class="container">
+      <div class="search-box">
+        <input id="searchInput" type="search" placeholder="コード・説明（例: E000, Aボタン, ポインター, 予約済み）で検索..." />
+      </div>
+    </div>
   <div class="compose-sticky" id="composeBar">
     <div class="container compose">
       <input id="composeInput" type="text" autocomplete="off" placeholder="日本語入力可" />
@@ -240,6 +243,7 @@
       <button type="button" id="composeDel">⌫</button>
       <button type="button" id="composeClear">クリア</button>
     </div>
+  </div>
   </div>
 
   <main class="container">
@@ -1327,6 +1331,7 @@
     let query = "";
     function applyFilters() {
       const q = query.trim().toLowerCase();
+      const terms = q.split(/[\s\u3000]+/).filter(Boolean); // 半角・全角スペース区切りで複数検索（どれかに一致）
       let anyShown = false;
       document.querySelectorAll("main > section").forEach(sec => {
         const cat = sec.dataset.cat;
@@ -1335,8 +1340,22 @@
         if (!show) return;
         anyShown = true;
         let count = 0;
+        // 漢字キー: 日本語を入れたら、空白なしで1文字ずつ検索し、打った順に並べる
+        const kanjiMode = (cat === "mkwk" || cat === "mk7k") && /[^\x00-\x7F]/.test(q);
+        const order = new Map();
+        if (kanjiMode) Array.from(q.replace(/[\s\u3000]/g, "")).forEach((c, i) => { if (!order.has(c)) order.set(c, order.size); });
         sec.querySelectorAll(".card, .key").forEach(card => {
-          const ok = !q || card.dataset.search.includes(q);
+          let ok;
+          if (kanjiMode) {
+            const idx = order.get(card.dataset.key);
+            ok = idx !== undefined;
+            card.style.order = ok ? idx : "";
+          } else {
+            // 記号: 打った語の順（左から）に並べる。同じ語に一致するものは元の順
+            const idx = terms.length === 0 ? 0 : terms.findIndex(t => card.dataset.search.includes(t));
+            ok = idx >= 0;
+            card.style.order = terms.length && ok ? idx : "";
+          }
           card.style.display = ok ? "" : "none";
           if (ok) count++;
         });
@@ -1453,7 +1472,7 @@
 
     // スマホのキーボード表示中でも、入力欄のバーが画面の一番上に残るようにする
     if (window.visualViewport) {
-      const vv = window.visualViewport, bar = document.getElementById("composeBar");
+      const vv = window.visualViewport, bar = document.getElementById("stickyTop");
       const follow = () => { bar.style.transform = vv.offsetTop > 0 ? `translateY(${vv.offsetTop}px)` : ""; };
       vv.addEventListener("resize", follow);
       vv.addEventListener("scroll", follow);
