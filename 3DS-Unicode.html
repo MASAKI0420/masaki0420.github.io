@@ -29,6 +29,14 @@
     }
 
     * { box-sizing: border-box; }
+    /* 長押しの選択・コピーメニューを出さない（入力欄は除く） */
+    body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
@@ -1477,6 +1485,8 @@
       vv.addEventListener("resize", follow);
       vv.addEventListener("scroll", follow);
     }
+
+    document.addEventListener("contextmenu", e => { if (!e.target.closest("input")) e.preventDefault(); });
 
     applyFilters();
   </script>
