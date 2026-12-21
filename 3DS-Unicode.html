@@ -1389,6 +1389,12 @@
     }
     const composeInput = document.getElementById("composeInput");
     const MAX_LEN = 10;
+    // カーソル位置は自前で覚える（未フォーカスの入力欄を操作すると、画面が上に戻ってしまうため）
+    let selA = 0, selB = 0;
+    const saveSel = () => { selA = composeInput.selectionStart ?? 0; selB = composeInput.selectionEnd ?? 0; };
+    ["select", "keyup", "click", "input", "blur"].forEach(ev => composeInput.addEventListener(ev, saveSel));
+    const getSel = () => { const n = composeInput.value.length; return [Math.min(selA, n), Math.min(selB, n)]; };
+    const setSel = pos => { selA = selB = pos; if (document.activeElement === composeInput) composeInput.setSelectionRange(pos, pos); };
     const cpLen = t => Array.from(t).length;
     const updateCount = () => { document.getElementById("composeCount").textContent = `${cpLen(composeInput.value)}/${MAX_LEN}`; };
     function clampInput() {
@@ -1407,29 +1413,29 @@
     });
     document.getElementById("composeDel").addEventListener("click", () => {
       const v = composeInput.value;
-      let a = composeInput.selectionStart ?? v.length, b = composeInput.selectionEnd ?? v.length;
+      let [a, b] = getSel();
       if (a === b) { const before = Array.from(v.slice(0, a)); const last = before.pop() || ""; a -= last.length; }
       composeInput.value = v.slice(0, a) + v.slice(b);
-      composeInput.setSelectionRange(a, a);
+      setSel(a);
       updateCount();
     });
     // マウス操作ではキーを押しても入力欄のフォーカスを外さない（タッチのスクロールは妨げない）
     document.querySelector("main").addEventListener("mousedown", e => { if (e.target.closest("button[data-key]")) e.preventDefault(); });
 
-    document.getElementById("composeClear").addEventListener("click", () => { composeInput.value = ""; updateCount(); });
+    document.getElementById("composeClear").addEventListener("click", () => { composeInput.value = ""; setSel(0); updateCount(); });
 
     document.querySelector("main").addEventListener("click", async e => {
       const key = e.target.closest("button[data-key]");
       if (key) {
         const v = composeInput.value;
-        const a = composeInput.selectionStart ?? v.length, b = composeInput.selectionEnd ?? v.length;
+        const [a, b] = getSel();
         const room = MAX_LEN - cpLen(v.slice(0, a) + v.slice(b));
         if (room <= 0) { showToast(`入力は${MAX_LEN}文字までです`); return; }
         const add = Array.from(key.dataset.key).slice(0, room).join("");
         if (add !== key.dataset.key) showToast(`入力は${MAX_LEN}文字までです`);
         composeInput.value = v.slice(0, a) + add + v.slice(b);
         const pos = a + add.length;
-        composeInput.setSelectionRange(pos, pos);
+        setSel(pos);
         updateCount();
         return;
       }
