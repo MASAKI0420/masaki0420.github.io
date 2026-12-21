@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>システム文字一覧（U+E000〜U+E07E）</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --surface-2: #eef1f7;
+      --text: #1c202b;
+      --muted: #5c6478;
+      --border: #dce1ee;
+      --accent: #e11d2e;
+      --radius: 12px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1219;
+        --surface: #171c26;
+        --surface-2: #222a3a;
+        --text: #edf1f8;
+        --muted: #9aa5bc;
+        --border: #2b3548;
+        --accent: #ff4d5a;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 24px 16px;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    h1 { margin: 0 0 6px; font-size: clamp(1.3rem, 2.6vw, 1.9rem); }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
+
+    .controls {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 0;
+    }
+
+    .controls-inner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .search-box { flex: 1 1 260px; }
+    .search-box input {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    main { padding: 24px 0 64px; }
+    section { margin-bottom: 34px; }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+    .section-head h2 { margin: 0; font-size: 1.15rem; }
+    .count { color: var(--muted); font-size: 0.85rem; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .preview { display: none; }
+    .preview.show { display: block; font-size: 1.8rem; line-height: 1.2; }
+
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; color: var(--muted); }
+    .desc { font-weight: 600; font-size: 0.9rem; word-break: break-word; }
+
+    .actions { display: flex; gap: 6px; margin-top: auto; }
+    .actions button {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .actions button:hover { border-color: var(--accent); }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      opacity: 0;
+      transition: 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>システム文字一覧（U+E000〜U+E07E）</h1>
+      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全238件）</p>
+    </div>
+  </header>
+
+  <div class="controls">
+    <div class="container controls-inner">
+      <div class="search-box">
+        <input id="searchInput" type="search" placeholder="コード・説明（例: E000, Aボタン, ポインター, 予約済み）で検索..." />
+      </div>
+      <div class="tabs" id="categoryTabs">
+        <button class="tab active" data-cat="all">すべて</button>
+        <button class="tab" data-cat="ds">DS / DSi系 (E000–E03F)</button>
+        <button class="tab" data-cat="wii">Wii / Wii U系 (E040–E06F)</button>
+        <button class="tab" data-cat="n3ds">3DS系</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
+    <section data-cat="ds">
+      <div class="section-head"><h2>DS / DSi系（U+E000〜U+E03F）</h2><span class="count" id="count-ds"></span></div>
+      <div class="grid" id="grid-ds"></div>
+    </section>
+    <section data-cat="wii">
+      <div class="section-head"><h2>Wii / Wii U系（U+E040〜U+E06F）</h2><span class="count" id="count-wii"></span></div>
+      <div class="grid" id="grid-wii"></div>
+    </section>
+    <section data-cat="n3ds">
+      <div class="section-head"><h2>ニンテンドー3DS系（特殊記号＋通常記号）</h2><span class="count" id="count-n3ds"></span></div>
+      <div class="grid" id="grid-n3ds"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const RAW_DATA = [
+      ["U+E000","Ⓐ","ニンテンドーDS/DSi/3DS/Wii UAボタン"],
+      ["U+E001","Ⓑ","ニンテンドーDS/DSi/3DS/Wii UBボタン"],
+      ["U+E002","Ⓧ","ニンテンドーDS/DSi/3DS/Wii UXボタン"],
+      ["U+E003","Ⓨ","ニンテンドーDS/DSi/3DS/Wii UYボタン"],
+      ["U+E004","Ⓛ","ニンテンドーDS/DSi/3DS Lボタン"],
+      ["U+E005","Ⓡ","ニンテンドーDS/DSi/3DSのRボタン"],
+      ["U+E006","✜","ニンテンドーDS/DSi/3DSコントローラー"],
+      ["U+E007","⏰","ニンテンドーDS/DSi用目覚まし時計"],
+      ["U+E008","☺","ニンテンドーDS/DSiの笑顔"],
+      ["U+E009","😠︎","ニンテンドーDS/DSiの怒った顔"],
+      ["U+E00A","☹","ニンテンドーDS/DSiの悲しい顔"],
+      ["U+E00B","😑︎","ニンテンドーDS/DSiのニュートラルフェイス"],
+      ["U+E00C","☀","ニンテンドーDS/DSi用 光線のある黒い太陽"],
+      ["U+E00D","☁","ニンテンドーDS/DSiクラウド"],
+      ["U+E00E","☂","ニンテンドーDS/DSiの傘"],
+      ["U+E00F","☃","ニンテンドーDS/DSi 雪だるま"],
+      ["U+E010","!","ニンテンドーDS/DSiの四角い感嘆符"],
+      ["U+E011","？","ニンテンドーDS/DSiの四角い疑問符"],
+      ["U+E012","✉","ニンテンドーDS/DSiの封筒"],
+      ["U+E013","📱︎","ニンテンドーDS/DSi携帯電話"],
+      ["U+E014","⊞","ニンテンドーDSタッチスクリーンのキャリブレーションマーク"],
+      ["U+E015","♠","ニンテンドーDS/DSi ブラックスペードスーツ"],
+      ["U+E016","♦","ニンテンドーDS/DSi ブラックダイヤモンドスーツ"],
+      ["U+E017","♥","ニンテンドーDS/DSi ブラックハートスーツ"],
+      ["U+E018","♣","ニンテンドーDS/DSi用ブラッククラブスーツ"],
+      ["U+E019","→","ニンテンドーDS/DSi 右向き矢印"],
+      ["U+E01A","←","ニンテンドーDS/DSi 左向き矢印"],
+      ["U+E01B","↑","ニンテンドーDS/DSi 上向き矢印"],
+      ["U+E01C","↓","ニンテンドーDS/DSi 下向き矢印"],
+      ["U+E01D","◎","ニンテンドーDSiタッチスクリーンのキャリブレーションマーク"],
+      ["U+E01E","📷︎","ニンテンドーDSiカメラ"],
+      ["U+E01F","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E020","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム1"],
+      ["U+E021","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム2"],
+      ["U+E022","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム3"],
+      ["U+E023","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム4"],
+      ["U+E024","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム5"],
+      ["U+E025","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム6"],
+      ["U+E026","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム7"],
+      ["U+E027","ローディングアイコン","ニンテンドーDSの読み込みアイコンフレーム8"],
+      ["U+E028","✕","ニンテンドーDS/DSiの十字マーク"],
+      ["U+E029","A","ニンテンドーDS/DSiチャットルームアイコン"],
+      ["U+E02A","B","ニンテンドーDS/DSiチャットルームBアイコン"],
+      ["U+E02B","C","ニンテンドーDS/DSiチャットルームCアイコン"],
+      ["U+E02C","D","ニンテンドーDS/DSiチャットルームDアイコン"],
+      ["U+E02D","A","ニンテンドーDSオートモードアイコン"],
+      ["U+E02E","M","ニンテンドーDSマニュアルモードアイコン"],
+      ["U+E02F","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E030","P","ニンテンドーDS/DSiピクトチャットのロゴ P"],
+      ["U+E031","私","ニンテンドーDS/DSi ピクトチャットのロゴ"],
+      ["U+E032","C","ニンテンドーDS/DSi ピクトチャットのロゴ C"],
+      ["U+E033","T","ニンテンドーDS/DSi ピクトチャットのロゴ T"],
+      ["U+E034","H","ニンテンドーDS/DSi ピクトチャットのロゴ H"],
+      ["U+E035","A","ニンテンドーDS/DSi ピクトチャットのロゴ A"],
+      ["U+E036","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E037","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E038","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E039","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E03A","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E03B","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E03C","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E03D","予約済み","ニンテンドーDSの予約キャラクター"],
+      ["U+E03E","四角い十字マーク","ニンテンドーDS/DSiの四角い十字マーク"],
+      ["U+E03F","四角い太い十字マーク","ニンテンドーDS/DSiの四角い太い十字マーク"],
+      ["U+E040","パワー","Wii/Wii U 電源ボタン"],
+      ["U+E041","✜","Wii/Wii U コントロールパッド"],
+      ["U+E042","A","Wii Aボタン"],
+      ["U+E043","B","Wii Bボタン"],
+      ["U+E044","🏠︎","Wii/Wii U ホームボタン"],
+      ["U+E045","+","Wii/Wii U + ボタン"],
+      ["U+E046","-","Wii/Wii U - ボタン"],
+      ["U+E047","1","Wii 1ボタン"],
+      ["U+E048","2","Wii 2ボタン"],
+      ["U+E049","コントロールスティック","Wiiヌンチャクコントロールスティック"],
+      ["U+E04A","C","WiiヌンチャクのCボタン"],
+      ["U+E04B","Z","WiiヌンチャクのZボタン"],
+      ["U+E04C","a","Wiiクラシックコントローラーのボタン"],
+      ["U+E04D","b","Wiiクラシックコントローラーのbボタン"],
+      ["U+E04E","x","Wiiクラシックコントローラーの×ボタン"],
+      ["U+E04F","y","WiiクラシックコントローラーのYボタン"],
+      ["U+E050","左コントロールスティック","Wiiクラシックコントローラーの左コントロールスティック"],
+      ["U+E051","右コントロールスティック","Wiiクラシックコントローラー右コントロールスティック"],
+      ["U+E052","L","WiiクラシックコントローラーのLボタン"],
+      ["U+E053","R","WiiクラシックコントローラーのRボタン"],
+      ["U+E054","ZL","WiiクラシックコントローラーのZLボタン"],
+      ["U+E055","ZR","WiiクラシックコントローラーのZRボタン"],
+      ["U+E056","⏎","戻る記号"],
+      ["U+E057","␣","スペース記号"],
+      ["U+E058","プレーヤーポインター","Wiiプレイヤーポインター"],
+      ["U+E059","プレイヤー1のポインター","Wiiプレイヤー1ポイント"],
+      ["U+E05A","プレイヤー2のポインター","Wiiプレイヤー2ポイント"],
+      ["U+E05B","プレイヤー3のポインター","Wiiプレイヤー3ポイントシュート"],
+      ["U+E05C","プレイヤー4のポインター","Wiiプレイヤー4ポイント"],
+      ["U+E05D","プレイヤーポインターの取得","Wiiプレイヤーのポインターをつかむ"],
+      ["U+E05E","プレイヤー1のポインターグラブ","Wiiプレイヤー1のポインターグラブ"],
+      ["U+E05F","プレイヤー2のポインターグラブ","Wiiプレイヤー2のポインターグラブ"],
+      ["U+E060","プレイヤー3ポイントシュート","Wiiプレイヤー3ポイントシュート"],
+      ["U+E061","プレイヤー4のポインターグラブ","Wiiプレイヤー4ポインターグラブ"],
+      ["U+E062","プレーヤーのポインターのパンニング","Wiiプレイヤーのポインターパン"],
+      ["U+E063","プレイヤー1のポインターパンニング","Wiiプレイヤー1ポインターパンニング"],
+      ["U+E064","プレイヤー2のポインターパンニング","Wiiプレイヤー2ポインターパンニング"],
+      ["U+E065","プレイヤー3のポインターパンニング","Wiiプレイヤー3ポインターパンニング"],
+      ["U+E066","プレイヤー4のポインターパンニング","Wiiプレイヤー4ポインターパンニング"],
+      ["U+E067","Wii","Wiiロゴ"],
+      ["U+E068","er","上付き文字 er"],
+      ["U+E069","re","上付き文字"],
+      ["U+E06A","e","上付き文字のe"],
+      ["U+E06B","？","Wiiの2つの疑問符"],
+      ["U+E06C","予約済み","Wiiの予約文字"],
+      ["U+E06D","予約済み","Wiiの予約文字"],
+      ["U+E06E","予約済み","Wiiの予約文字"],
+      ["U+E06F","予約済み","Wiiの予約文字"],
+      ["U+E070","閉じる","ニンテンドー3DSの閉じるアイコン（白）"],
+      ["U+E071","閉じる","ニンテンドー3DSの閉じるアイコン（黒）"],
+      ["U+E072","⮌","ニンテンドー3DSの戻るアイコン"],
+      ["U+E073","🏠︎","ニンテンドー3DSのHOMEボタン"],
+      ["U+E074","手順","ニンテンドー3DSの歩数アイコン"],
+      ["U+E075","プレイコイン","ニンテンドー3DSのプレイコインアイコン"],
+      ["U+E076","ビデオカメラ","ニンテンドー3DSビデオカメラ"],
+      ["U+E077","サークルパッド","ニンテンドー3DSサークルパッド"],
+      ["U+E078","パワー","ニンテンドー3DS電源ボタン"],
+      ["U+E079","✜ 上へ","ニンテンドー3DSのコントロールパッドを上に"],
+      ["U+E07A","✜ 下へ","ニンテンドー3DSのコントロールパッドを下へ"],
+      ["U+E07B","✜ 左","ニンテンドー3DSコントロールパッド左"],
+      ["U+E07C","✜右","ニンテンドー3DSコントロールパッド右"],
+      ["U+E07D","✜ 上下","ニンテンドー3DSのコントロールパッド上下"],
+      ["U+E07E","✜ 左から右","ニンテンドー3DSコントロールパッド左右"]
+    ];
+
+    const esc = s => s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    const codeToChar = c => String.fromCodePoint(parseInt(c.replace("U+", ""), 16));
+    const codeToEntity = c => `&#x${c.replace("U+", "")};`;
+
+    function getCat(code) {
+      const n = parseInt(code.replace("U+", ""), 16);
+      if (n <= 0xE03F) return "ds";
+      if (n <= 0xE06F) return "wii";
+      return "n3ds";
+    }
+
+    const COMMON_SYMBOLS = [
+      ["U+2605","★","黒星"],["U+2606","☆","白星"],
+      ["U+2665","♥","黒ハート"],["U+2661","♡","白ハート"],
+      ["U+266A","♪","八分音符"],["U+266B","♫","連桁付き八分音符"],
+      ["U+2642","♂","男性記号"],["U+2640","♀","女性記号"],
+      ["U+25CE","◎","二重丸"],["U+25CF","●","黒丸"],["U+25CB","○","白丸"],
+      ["U+203B","※","米印"],["U+221E","∞","無限大"],
+      ["U+0020","","半角スペース"],
+      ["U+3000","","空白7つ分（全角スペース×7）",7],
+      ["U+0020","","空白7つ分（半角スペース×7）",7]
+    ].map(([c, a, d, n]) => [c, a, d, true, n || 1]);
+
+    const buckets = { ds: [], wii: [], n3ds: [] };
+    for (const row of RAW_DATA) buckets[getCat(row[0])].push(row);
+    const SYSTEM_3DS = [
+      ["U+E000", "Aボタン", "Aボタン"],
+      ["U+E001", "Bボタン", "Bボタン"],
+      ["U+E002", "Xボタン", "Xボタン"],
+      ["U+E003", "Yボタン", "Yボタン"],
+      ["U+E004", "Lボタン", "Lボタン"],
+      ["U+E005", "Rボタン", "Rボタン"],
+      ["U+E006", "十字キー", "十字キー"],
+      ["U+E014", "照準的なの", "照準的なの"],
+      ["U+E01D", "丸書いてちょんみたいなの", "丸書いてちょんみたいなの"],
+      ["U+E01E", "カメラマーク", "カメラマーク"],
+      ["U+E077", "スライドパッド", "スライドパッド"],
+      ["U+E079", "十字キー上押し", "十字キー上押し"],
+      ["U+E07A", "十字キー下押し", "十字キー下押し"],
+      ["U+E07B", "十字キー左押し", "十字キー左押し"],
+      ["U+E07C", "十字キー右押し", "十字キー右押し"],
+      ["U+E07D", "十字キー上下押し", "十字キー上下押し"],
+      ["U+E07E", "十字キー左右押し", "十字キー左右押し"],
+      ["U+E078", "3DS電源", "3DS電源"],
+      ["U+E076", "撮影カメラマーク", "撮影カメラマーク"],
+      ["U+E072", "戻る", "戻る"],
+      ["U+E073", "ホーム", "ホーム"],
+      ["U+E074", "歩数計マーク", "歩数計マーク"],
+      ["U+E075", "ゲームコインマーク", "ゲームコインマーク"],
+      ["U+E071", "四角バツ黒", "四角バツ黒"],
+      ["U+E070", "四角バツ白", "四角バツ白"],
+      ["U+E008", "楽しい顔", "楽しい顔"],
+      ["U+E009", "怒った顔", "怒った顔"],
+      ["U+E00A", "悲しい顔", "悲しい顔"],
+      ["U+E00B", "無関心な顔", "無関心な顔"],
+      ["U+E00C", "はれ", "はれ"],
+      ["U+E00D", "くもり", "くもり"],
+      ["U+E00E", "あめ", "あめ"],
+      ["U+E00F", "ゆき", "ゆき"],
+      ["U+E010", "！", "！"],
+      ["U+E011", "？", "？"],
+      ["U+E012", "メールぽいマーク", "メールぽいマーク"],
+      ["U+E013", "電話ぽいマーク", "電話ぽいマーク"],
+      ["U+E007", "時計ぽいマーク", "時計ぽいマーク"],
+      ["U+E015", "スペード", "スペード"],
+      ["U+E016", "ダイヤ", "ダイヤ"],
+      ["U+E017", "ハート", "ハート"],
+      ["U+E018", "クラブ", "クラブ"],
+      ["U+E019", "右", "右"],
+      ["U+E01A", "左", "左"],
+      ["U+E01B", "上", "上"],
+      ["U+E01C", "下", "下"],
+      ["U+E01F", "四角バツ", "四角バツ"],
+      ["U+E020", "DSi/3DSロード左上", "DSi/3DSロード左上"],
+      ["U+E021", "DSi/3DSロード上", "DSi/3DSロード上"],
+      ["U+E022", "DSi/3DSロード右上", "DSi/3DSロード右上"],
+      ["U+E023", "DSi/3DSロード右", "DSi/3DSロード右"],
+      ["U+E024", "DSi/3DSロード右下", "DSi/3DSロード右下"],
+      ["U+E025", "DSi/3DSロード下", "DSi/3DSロード下"],
+      ["U+E026", "DSi/3DSロード左下", "DSi/3DSロード左下"],
+      ["U+E027", "DSi/3DSロード左", "DSi/3DSロード左"],
+      ["U+E028", "バツ", "バツ"],
+      ["U+E029", "Aルームマーク", "Aルームマーク"],
+      ["U+E02A", "Bルームマーク", "Bルームマーク"],
+      ["U+E02B", "Cルームマーク", "Cルームマーク"],
+      ["U+E02C", "Dルームマーク", "Dルームマーク"],
+      ["U+E02D", "A", "A"],
+      ["U+E02E", "M", "M"],
+      ["U+E030", "P", "P"],
+      ["U+E031", "I", "I"],
+      ["U+E032", "C", "C"],
+      ["U+E033", "T", "T"],
+      ["U+E034", "H", "H"],
+      ["U+E035", "A", "A"],
+      ["U+E03E", "四角バツ(小)", "四角バツ(小)"],
+      ["U+E03F", "四角バツ(大)", "四角バツ(大)"],
+      ["U+E067", "WIIロゴマーク", "WIIロゴマーク"],
+      ["U+E042", "WIIコントローラーAボタン", "WIIコントローラーAボタン"],
+      ["U+E043", "WIIコントローラーBボタン", "WIIコントローラーBボタン"],
+      ["U+E041", "WIIコントローラー十字ボタン", "WIIコントローラー十字ボタン"],
+      ["U+E044", "WIIコントローラーホームボタン", "WIIコントローラーホームボタン"],
+      ["U+E045", "WIIコントローラープラスボタン", "WIIコントローラープラスボタン"],
+      ["U+E046", "WIIコントローラーマイナスボタン", "WIIコントローラーマイナスボタン"],
+      ["U+E047", "WIIコントローラー1ボタン", "WIIコントローラー1ボタン"],
+      ["U+E048", "WIIコントローラー2ボタン", "WIIコントローラー2ボタン"],
+      ["U+E040", "WIIコントローラー電源ボタン", "WIIコントローラー電源ボタン"],
+      ["U+E049", "WIIコントローラースティック", "WIIコントローラースティック"],
+      ["U+E04A", "Cボタン", "Cボタン"],
+      ["U+E04B", "Zボタン", "Zボタン"],
+      ["U+E050", "Lスティック", "Lスティック"],
+      ["U+E051", "Rスティック", "Rスティック"],
+      ["U+E04C", "a", "a"],
+      ["U+E04D", "b", "b"],
+      ["U+E04E", "x", "x"],
+      ["U+E04F", "y", "y"],
+      ["U+E052", "L", "L"],
+      ["U+E053", "R", "R"],
+      ["U+E054", "ZL", "ZL"],
+      ["U+E055", "ZR", "ZR"],
+      ["U+E056", "改行マーク", "改行マーク"],
+      ["U+E058", "WII指", "WII指"],
+      ["U+E059", "1", "1"],
+      ["U+E05A", "2", "2"],
+      ["U+E05B", "3", "3"],
+      ["U+E05C", "4", "4"],
+      ["U+E05D", "WIIこぶし", "WIIこぶし"],
+      ["U+E05E", "1", "1"],
+      ["U+E05F", "2", "2"],
+      ["U+E060", "3", "3"],
+      ["U+E061", "4", "4"],
+      ["U+E062", "WII手", "WII手"],
+      ["U+E063", "1", "1"],
+      ["U+E064", "2", "2"],
+      ["U+E065", "3", "3"],
+      ["U+E066", "4", "4"],
+      ["U+E06B", "n天堂機種で文字表示出来ない時に出るマーク", "n天堂機種で文字表示出来ない時に出るマーク"]
+    ];
+    buckets.n3ds = [...COMMON_SYMBOLS, ...SYSTEM_3DS];
+
+    for (const [cat, rows] of Object.entries(buckets)) {
+      document.getElementById(`grid-${cat}`).innerHTML = rows.map(([code, alt, desc, common, n = 1]) => {
+        const ch = codeToChar(code).repeat(n);
+        const entity = codeToEntity(code).repeat(n);
+        const codeText = Array(n).fill(code).join(" ");
+        return `
+          <article class="card" data-search="${esc(`${code} ${alt} ${desc}`.toLowerCase())}">
+            <div class="preview${common ? " show" : ""}" aria-hidden="true">${common ? esc(ch) : ""}</div>
+            <div>
+              <div class="code">${common ? codeText : `${code} &lt;private-use-${code.slice(2)}&gt;`}</div>
+              <div class="desc">${esc(desc)}</div>
+            </div>
+            <div class="actions">
+              <button type="button" data-copy="${esc(ch)}">文字</button>
+              <button type="button" data-copy="${esc(codeText)}">コード</button>
+              <button type="button" data-copy="${esc(entity)}">実体参照</button>
+            </div>
+          </article>`;
+      }).join("");
+    }
+
+    let activeCat = "all", query = "";
+    function applyFilters() {
+      const q = query.trim().toLowerCase();
+      document.querySelectorAll("main > section").forEach(sec => {
+        const cat = sec.dataset.cat;
+        const show = activeCat === "all" || activeCat === cat;
+        sec.style.display = show ? "" : "none";
+        if (!show) return;
+        let count = 0;
+        sec.querySelectorAll(".card").forEach(card => {
+          const ok = !q || card.dataset.search.includes(q);
+          card.style.display = ok ? "" : "none";
+          if (ok) count++;
+        });
+        document.getElementById(`count-${cat}`).textContent = `${count} 件`;
+      });
+    }
+
+    document.getElementById("searchInput").addEventListener("input", e => { query = e.target.value; applyFilters(); });
+    document.getElementById("categoryTabs").addEventListener("click", e => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      activeCat = btn.dataset.cat;
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === btn));
+      applyFilters();
+    });
+
+    async function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        try { await navigator.clipboard.writeText(text); return true; } catch {}
+      }
+      // フォールバック（スマホ・file:// など用）
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    document.querySelector("main").addEventListener("click", async e => {
+      const btn = e.target.closest("button[data-copy]");
+      if (!btn) return;
+      const text = btn.dataset.copy;
+      const ok = await copyText(text);
+      const toast = document.getElementById("toast");
+      const shown = text.trim() ? text : `（空白 ${[...text].length}文字）`;
+      toast.textContent = ok ? `コピー: ${shown}` : "コピーに失敗しました";
+      toast.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toast.classList.remove("show"), 1500);
+    });
+
+    applyFilters();
+  </script>
+</body>
+</html>
