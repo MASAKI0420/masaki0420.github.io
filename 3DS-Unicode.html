@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>システム文字一覧（U+E000〜U+E07E）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+  <title>任天堂特殊記号一覧</title>
   <style>
     :root {
       --bg: #f6f7fb;
@@ -53,9 +53,6 @@
     .subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
 
     .controls {
-      position: sticky;
-      top: 0;
-      z-index: 20;
       background: color-mix(in srgb, var(--bg) 90%, transparent);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
@@ -127,6 +124,53 @@
       gap: 8px;
     }
 
+    .divider {
+      grid-column: 1 / -1;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1.2rem;
+      letter-spacing: 0.15em;
+      padding: 8px 14px;
+      border-radius: var(--radius);
+    }
+
+    .compose-sticky {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+    }
+    .compose { display: flex; gap: 6px; align-items: center; }
+    .compose-count { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+    .compose input {
+      flex: 1 1 auto; min-width: 0;
+      padding: 10px 14px; border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: var(--surface); color: var(--text);
+      font-size: 1.1rem;
+    }
+    .compose button {
+      padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+    }
+    .compose #composeCopy { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .grid.keys { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+    .key {
+      aspect-ratio: 1 / 1;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--surface); color: var(--text);
+      font-size: 1.3rem; cursor: pointer; padding: 0;
+    }
+    .key:hover, .key:active { border-color: var(--accent); background: var(--surface-2); }
+
+    .hint { text-align: center; color: var(--muted); padding: 48px 0; margin: 0; }
+
     .preview { display: none; }
     .preview.show { display: block; font-size: 1.8rem; line-height: 1.2; }
 
@@ -165,8 +209,8 @@
 <body>
   <header>
     <div class="container">
-      <h1>システム文字一覧（U+E000〜U+E07E）</h1>
-      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全238件）</p>
+      <h1>任天堂特殊記号一覧</h1>
+      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全981件）</p>
     </div>
   </header>
 
@@ -176,26 +220,57 @@
         <input id="searchInput" type="search" placeholder="コード・説明（例: E000, Aボタン, ポインター, 予約済み）で検索..." />
       </div>
       <div class="tabs" id="categoryTabs">
-        <button class="tab active" data-cat="all">すべて</button>
+        <button class="tab" data-cat="all">すべて</button>
         <button class="tab" data-cat="ds">DS / DSi系 (E000–E03F)</button>
-        <button class="tab" data-cat="wii">Wii / Wii U系 (E040–E06F)</button>
+        <button class="tab" data-cat="wii">Wii用</button>
+        <button class="tab" data-cat="wiiu">Wii U用</button>
         <button class="tab" data-cat="n3ds">3DS系</button>
+        <button class="tab" data-cat="mkw">マリカWii</button>
+        <button class="tab" data-cat="mkwk">マリカWii漢字一覧</button>
+        <button class="tab" data-cat="mk7k">マリカ7漢字一覧</button>
       </div>
     </div>
   </div>
 
+  <div class="compose-sticky" id="composeBar">
+    <div class="container compose">
+      <input id="composeInput" type="text" autocomplete="off" placeholder="日本語入力可" />
+      <span id="composeCount" class="compose-count">0/10</span>
+      <button type="button" id="composeCopy">コピー</button>
+      <button type="button" id="composeDel">⌫</button>
+      <button type="button" id="composeClear">クリア</button>
+    </div>
+  </div>
+
   <main class="container">
+    <p class="hint" id="hint">見たい種類を上のボタンから選んでください（複数選択できます）。検索すると全体から探せます。</p>
     <section data-cat="ds">
       <div class="section-head"><h2>DS / DSi系（U+E000〜U+E03F）</h2><span class="count" id="count-ds"></span></div>
       <div class="grid" id="grid-ds"></div>
     </section>
     <section data-cat="wii">
-      <div class="section-head"><h2>Wii / Wii U系（U+E040〜U+E06F）</h2><span class="count" id="count-wii"></span></div>
+      <div class="section-head"><h2>Wii用（U+E040〜U+E06F・Wii/Wii U共通を含む）</h2><span class="count" id="count-wii"></span></div>
       <div class="grid" id="grid-wii"></div>
+    </section>
+    <section data-cat="wiiu">
+      <div class="section-head"><h2>Wii U用（U+E080〜）</h2><span class="count" id="count-wiiu"></span></div>
+      <div class="grid" id="grid-wiiu"></div>
     </section>
     <section data-cat="n3ds">
       <div class="section-head"><h2>ニンテンドー3DS系（特殊記号＋通常記号）</h2><span class="count" id="count-n3ds"></span></div>
       <div class="grid" id="grid-n3ds"></div>
+    </section>
+    <section data-cat="mkw">
+      <div class="section-head"><h2>マリオカートWii 特殊記号</h2><span class="count" id="count-mkw"></span></div>
+      <div class="grid" id="grid-mkw"></div>
+    </section>
+    <section data-cat="mkwk">
+      <div class="section-head"><h2>マリカWii漢字一覧</h2><span class="count" id="count-mkwk"></span></div>
+      <div class="grid" id="grid-mkwk"></div>
+    </section>
+    <section data-cat="mk7k">
+      <div class="section-head"><h2>マリカ7漢字一覧</h2><span class="count" id="count-mk7k"></span></div>
+      <div class="grid" id="grid-mk7k"></div>
     </section>
   </main>
 
@@ -355,7 +430,7 @@
       ["U+0020","","空白7つ分（半角スペース×7）",7]
     ].map(([c, a, d, n]) => [c, a, d, true, n || 1]);
 
-    const buckets = { ds: [], wii: [], n3ds: [] };
+    const buckets = { ds: [], wii: [], wiiu: [], n3ds: [], mkw: [], mkwk: [], mk7k: [] };
     for (const row of RAW_DATA) buckets[getCat(row[0])].push(row);
     const SYSTEM_3DS = [
       ["U+E000", "Aボタン", "Aボタン"],
@@ -470,12 +545,765 @@
       ["U+E06B", "n天堂機種で文字表示出来ない時に出るマーク", "n天堂機種で文字表示出来ない時に出るマーク"]
     ];
     buckets.n3ds = [...COMMON_SYMBOLS, ...SYSTEM_3DS];
+    const SYSTEM_WIIU = [
+      ["U+E080", "アナログスティック", "Wii U アナログスティック"],
+      ["U+E081", "左アナログスティック", "Wii U 左アナログスティック"],
+      ["U+E082", "右アナログスティック", "Wii U 右アナログスティック"],
+      ["U+E083", "Lボタン", "Wii U Lボタン"],
+      ["U+E084", "Rボタン", "Wii U Rボタン"],
+      ["U+E085", "ZLボタン", "Wii U ZLボタン"],
+      ["U+E086", "ZRボタン", "Wii U ZRボタン"],
+      ["U+E087", "Wii U GamePad", "Wii U Wii U GamePad"],
+      ["U+E088", "Wiiリモコン", "Wii U Wiiリモコン"],
+      ["U+E089", "テレビボタン", "Wii U テレビボタン"],
+      ["U+E08A", "左アナログスティックを下へ", "Wii U 左アナログスティックを下へ"],
+      ["U+E08B", "右アナログスティックを下へ", "Wii U 右アナログスティックを下へ"],
+      ["U+E099", "NFCシンボル", "Wii U NFCシンボル"],
+      ["U+E098", "クロス", "Wii U クロス"],
+      ["U+E08C", "左から右への矢印", "Wii U 左から右への矢印"],
+      ["U+E08D", "上から下への矢印", "Wii U 上から下への矢印"],
+      ["U+E08E", "時計回りの矢印", "Wii U 時計回りの矢印"],
+      ["U+E08F", "反時計回りの矢印", "Wii U 反時計回りの矢印"],
+      ["U+E090", "右矢印", "Wii U 右矢印"],
+      ["U+E091", "左矢印", "Wii U 左矢印"],
+      ["U+E092", "上向き矢印", "Wii U 上向き矢印"],
+      ["U+E093", "下向き矢印", "Wii U 下向き矢印"],
+      ["U+E094", "上向き矢印", "Wii U 上向き矢印"],
+      ["U+E095", "右下矢印", "Wii U 右下矢印"],
+      ["U+E096", "左下矢印", "Wii U 左下矢印"],
+      ["U+E097", "左上矢印", "Wii U 左上矢印"]
+    ];
+    buckets.wiiu = SYSTEM_WIIU;
+    buckets.mk7k = [
+      ["U+611B", "愛", "マリカ7漢字 愛", true],
+      ["U+4EE5", "以", "マリカ7漢字 以", true],
+      ["U+4F4D", "位", "マリカ7漢字 位", true],
+      ["U+610F", "意", "マリカ7漢字 意", true],
+      ["U+9055", "違", "マリカ7漢字 違", true],
+      ["U+4E95", "井", "マリカ7漢字 井", true],
+      ["U+57DF", "域", "マリカ7漢字 域", true],
+      ["U+4E00", "一", "マリカ7漢字 一", true],
+      ["U+8328", "茨", "マリカ7漢字 茨", true],
+      ["U+54E1", "員", "マリカ7漢字 員", true],
+      ["U+53F3", "右", "マリカ7漢字 右", true],
+      ["U+82F1", "英", "マリカ7漢字 英", true],
+      ["U+6CBB", "治", "マリカ7漢字 治", true],
+      ["U+592E", "央", "マリカ7漢字 央", true],
+      ["U+62BC", "押", "マリカ7漢字 押", true],
+      ["U+5CA1", "岡", "マリカ7漢字 岡", true],
+      ["U+6C96", "沖", "マリカ7漢字 沖", true],
+      ["U+5316", "化", "マリカ7漢字 化", true],
+      ["U+52A0", "加", "マリカ7漢字 加", true],
+      ["U+53EF", "可", "マリカ7漢字 可", true],
+      ["U+6B4C", "歌", "マリカ7漢字 歌", true],
+      ["U+904E", "過", "マリカ7漢字 過", true],
+      ["U+8CC0", "賀", "マリカ7漢字 賀", true],
+      ["U+4ECB", "介", "マリカ7漢字 介", true],
+      ["U+89E3", "解", "マリカ7漢字 解", true],
+      ["U+5FEB", "快", "マリカ7漢字 快", true],
+      ["U+6539", "改", "マリカ7漢字 改", true],
+      ["U+6D77", "海", "マリカ7漢字 海", true],
+      ["U+754C", "界", "マリカ7漢字 界", true],
+      ["U+958B", "開", "マリカ7漢字 開", true],
+      ["U+5BB3", "害", "マリカ7漢字 害", true],
+      ["U+7372", "獲", "マリカ7漢字 獲", true],
+      ["U+78BA", "確", "マリカ7漢字 確", true],
+      ["U+697D", "楽", "マリカ7漢字 楽", true],
+      ["U+6F5F", "潟", "マリカ7漢字 潟", true],
+      ["U+8F44", "轄", "マリカ7漢字 轄", true],
+      ["U+63DB", "換", "マリカ7漢字 換", true],
+      ["U+7BA1", "管", "マリカ7漢字 管", true],
+      ["U+89B3", "観", "マリカ7漢字 観", true],
+      ["U+9593", "間", "マリカ7漢字 間", true],
+      ["U+95A2", "関", "マリカ7漢字 関", true],
+      ["U+5CB8", "岸", "マリカ7漢字 岸", true],
+      ["U+5CA9", "岩", "マリカ7漢字 岩", true],
+      ["U+5C90", "岐", "マリカ7漢字 岐", true],
+      ["U+671F", "期", "マリカ7漢字 期", true],
+      ["U+6C17", "気", "マリカ7漢字 気", true],
+      ["U+898F", "規", "マリカ7漢字 規", true],
+      ["U+9006", "逆", "マリカ7漢字 逆", true],
+      ["U+53CA", "及", "マリカ7漢字 及", true],
+      ["U+5BAE", "宮", "マリカ7漢字 宮", true],
+      ["U+4EAC", "京", "マリカ7漢字 京", true],
+      ["U+5171", "共", "マリカ7漢字 共", true],
+      ["U+5883", "境", "マリカ7漢字 境", true],
+      ["U+7389", "玉", "マリカ7漢字 玉", true],
+      ["U+7981", "禁", "マリカ7漢字 禁", true],
+      ["U+8FD1", "近", "マリカ7漢字 近", true],
+      ["U+533A", "区", "マリカ7漢字 区", true],
+      ["U+7A7A", "空", "マリカ7漢字 空", true],
+      ["U+718A", "熊", "マリカ7漢字 熊", true],
+      ["U+7FA4", "群", "マリカ7漢字 群", true],
+      ["U+90E1", "郡", "マリカ7漢字 郡", true],
+      ["U+5F62", "形", "マリカ7漢字 形", true],
+      ["U+7D4C", "経", "マリカ7漢字 経", true],
+      ["U+570F", "圏", "マリカ7漢字 圏", true],
+      ["U+6A29", "権", "マリカ7漢字 権", true],
+      ["U+770C", "県", "マリカ7漢字 県", true],
+      ["U+5143", "元", "マリカ7漢字 元", true],
+      ["U+6E90", "源", "マリカ7漢字 源", true],
+      ["U+8A00", "言", "マリカ7漢字 言", true],
+      ["U+9650", "限", "マリカ7漢字 限", true],
+      ["U+500B", "個", "マリカ7漢字 個", true],
+      ["U+5EAB", "庫", "マリカ7漢字 庫", true],
+      ["U+8B77", "護", "マリカ7漢字 護", true],
+      ["U+4EA4", "交", "マリカ7漢字 交", true],
+      ["U+516C", "公", "マリカ7漢字 公", true],
+      ["U+52B9", "効", "マリカ7漢字 効", true],
+      ["U+53E3", "口", "マリカ7漢字 口", true],
+      ["U+597D", "好", "マリカ7漢字 好", true],
+      ["U+5E83", "広", "マリカ7漢字 広", true],
+      ["U+66F4", "更", "マリカ7漢字 更", true],
+      ["U+884C", "行", "マリカ7漢字 行", true],
+      ["U+9999", "香", "マリカ7漢字 香", true],
+      ["U+9AD8", "高", "マリカ7漢字 高", true],
+      ["U+53F7", "号", "マリカ7漢字 号", true],
+      ["U+5408", "合", "マリカ7漢字 合", true],
+      ["U+56FD", "国", "マリカ7漢字 国", true],
+      ["U+8FBC", "込", "マリカ7漢字 込", true],
+      ["U+4ECA", "今", "マリカ7漢字 今", true],
+      ["U+6839", "根", "マリカ7漢字 根", true],
+      ["U+4F50", "佐", "マリカ7漢字 佐", true],
+      ["U+5DE6", "左", "マリカ7漢字 左", true],
+      ["U+5DEE", "差", "マリカ7漢字 差", true],
+      ["U+6700", "最", "マリカ7漢字 最", true],
+      ["U+962A", "阪", "マリカ7漢字 阪", true],
+      ["U+5D0E", "崎", "マリカ7漢字 崎", true],
+      ["U+57FC", "埼", "マリカ7漢字 埼", true],
+      ["U+4F5C", "作", "マリカ7漢字 作", true],
+      ["U+524A", "削", "マリカ7漢字 削", true],
+      ["U+4E09", "三", "マリカ7漢字 三", true],
+      ["U+53C2", "参", "マリカ7漢字 参", true],
+      ["U+5C71", "山", "マリカ7漢字 山", true],
+      ["U+4F7F", "使", "マリカ7漢字 使", true],
+      ["U+5E02", "市", "マリカ7漢字 市", true],
+      ["U+6B62", "止", "マリカ7漢字 止", true],
+      ["U+5150", "児", "マリカ7漢字 児", true],
+      ["U+6B21", "次", "マリカ7漢字 次", true],
+      ["U+6ECB", "滋", "マリカ7漢字 滋", true],
+      ["U+81EA", "自", "マリカ7漢字 自", true],
+      ["U+9E7F", "鹿", "マリカ7漢字 鹿", true],
+      ["U+5931", "失", "マリカ7漢字 失", true],
+      ["U+8005", "者", "マリカ7漢字 者", true],
+      ["U+53D6", "取", "マリカ7漢字 取", true],
+      ["U+624B", "手", "マリカ7漢字 手", true],
+      ["U+9996", "首", "マリカ7漢字 首", true],
+      ["U+5DDE", "州", "マリカ7漢字 州", true],
+      ["U+79CB", "秋", "マリカ7漢字 秋", true],
+      ["U+7D42", "終", "マリカ7漢字 終", true],
+      ["U+4F4F", "住", "マリカ7漢字 住", true],
+      ["U+91CD", "重", "マリカ7漢字 重", true],
+      ["U+6E96", "準", "マリカ7漢字 準", true],
+      ["U+9806", "順", "マリカ7漢字 順", true],
+      ["U+51E6", "処", "マリカ7漢字 処", true],
+      ["U+521D", "初", "マリカ7漢字 初", true],
+      ["U+7DD2", "緒", "マリカ7漢字 緒", true],
+      ["U+66F8", "書", "マリカ7漢字 書", true],
+      ["U+8AF8", "諸", "マリカ7漢字 諸", true],
+      ["U+9664", "除", "マリカ7漢字 除", true],
+      ["U+52DD", "勝", "マリカ7漢字 勝", true],
+      ["U+6D88", "消", "マリカ7漢字 消", true],
+      ["U+7D39", "紹", "マリカ7漢字 紹", true],
+      ["U+4E0A", "上", "マリカ7漢字 上", true],
+      ["U+57CE", "城", "マリカ7漢字 城", true],
+      ["U+60C5", "情", "マリカ7漢字 情", true],
+      ["U+4FE1", "信", "マリカ7漢字 信", true],
+      ["U+4FB5", "侵", "マリカ7漢字 侵", true],
+      ["U+65B0", "新", "マリカ7漢字 新", true],
+      ["U+68EE", "森", "マリカ7漢字 森", true],
+      ["U+795E", "神", "マリカ7漢字 神", true],
+      ["U+4EBA", "人", "マリカ7漢字 人", true],
+      ["U+6570", "数", "マリカ7漢字 数", true],
+      ["U+4E16", "世", "マリカ7漢字 世", true],
+      ["U+5236", "制", "マリカ7漢字 制", true],
+      ["U+6027", "性", "マリカ7漢字 性", true],
+      ["U+6210", "成", "マリカ7漢字 成", true],
+      ["U+751F", "生", "マリカ7漢字 生", true],
+      ["U+897F", "西", "マリカ7漢字 西", true],
+      ["U+9752", "青", "マリカ7漢字 青", true],
+      ["U+9759", "静", "マリカ7漢字 静", true],
+      ["U+77F3", "石", "マリカ7漢字 石", true],
+      ["U+5207", "切", "マリカ7漢字 切", true],
+      ["U+63A5", "接", "マリカ7漢字 接", true],
+      ["U+8A2D", "設", "マリカ7漢字 設", true],
+      ["U+5343", "千", "マリカ7漢字 千", true],
+      ["U+5DDD", "川", "マリカ7漢字 川", true],
+      ["U+6226", "戦", "マリカ7漢字 戦", true],
+      ["U+7DDA", "線", "マリカ7漢字 線", true],
+      ["U+524D", "前", "マリカ7漢字 前", true],
+      ["U+5168", "全", "マリカ7漢字 全", true],
+      ["U+76F8", "相", "マリカ7漢字 相", true],
+      ["U+8D70", "走", "マリカ7漢字 走", true],
+      ["U+9001", "送", "マリカ7漢字 送", true],
+      ["U+8DB3", "足", "マリカ7漢字 足", true],
+      ["U+7D9A", "続", "マリカ7漢字 続", true],
+      ["U+5B58", "存", "マリカ7漢字 存", true],
+      ["U+4ED6", "他", "マリカ7漢字 他", true],
+      ["U+4F53", "体", "マリカ7漢字 体", true],
+      ["U+5BFE", "対", "マリカ7漢字 対", true],
+      ["U+53F0", "台", "マリカ7漢字 台", true],
+      ["U+5927", "大", "マリカ7漢字 大", true],
+      ["U+9054", "達", "マリカ7漢字 達", true],
+      ["U+65E6", "旦", "マリカ7漢字 旦", true],
+      ["U+65AD", "断", "マリカ7漢字 断", true],
+      ["U+77E5", "知", "マリカ7漢字 知", true],
+      ["U+5730", "地", "マリカ7漢字 地", true],
+      ["U+4E2D", "中", "マリカ7漢字 中", true],
+      ["U+6CE8", "注", "マリカ7漢字 注", true],
+      ["U+6311", "挑", "マリカ7漢字 挑", true],
+      ["U+9577", "長", "マリカ7漢字 長", true],
+      ["U+9CE5", "鳥", "マリカ7漢字 鳥", true],
+      ["U+76F4", "直", "マリカ7漢字 直", true],
+      ["U+8FFD", "追", "マリカ7漢字 追", true],
+      ["U+901A", "通", "マリカ7漢字 通", true],
+      ["U+5B9A", "定", "マリカ7漢字 定", true],
+      ["U+8EE2", "転", "マリカ7漢字 転", true],
+      ["U+7530", "田", "マリカ7漢字 田", true],
+      ["U+96FB", "電", "マリカ7漢字 電", true],
+      ["U+767B", "登", "マリカ7漢字 登", true],
+      ["U+90FD", "都", "マリカ7漢字 都", true],
+      ["U+5EA6", "度", "マリカ7漢字 度", true],
+      ["U+5CF6", "島", "マリカ7漢字 島", true],
+      ["U+6771", "東", "マリカ7漢字 東", true],
+      ["U+5F53", "当", "マリカ7漢字 当", true],
+      ["U+7B49", "等", "マリカ7漢字 等", true],
+      ["U+5230", "到", "マリカ7漢字 到", true],
+      ["U+52D5", "動", "マリカ7漢字 動", true],
+      ["U+540C", "同", "マリカ7漢字 同", true],
+      ["U+9053", "道", "マリカ7漢字 道", true],
+      ["U+5F97", "得", "マリカ7漢字 得", true],
+      ["U+5FB3", "徳", "マリカ7漢字 徳", true],
+      ["U+7279", "特", "マリカ7漢字 特", true],
+      ["U+6803", "栃", "マリカ7漢字 栃", true],
+      ["U+7A81", "突", "マリカ7漢字 突", true],
+      ["U+5C4A", "届", "マリカ7漢字 届", true],
+      ["U+5948", "奈", "マリカ7漢字 奈", true],
+      ["U+5185", "内", "マリカ7漢字 内", true],
+      ["U+7E04", "縄", "マリカ7漢字 縄", true],
+      ["U+5357", "南", "マリカ7漢字 南", true],
+      ["U+4E8C", "二", "マリカ7漢字 二", true],
+      ["U+65E5", "日", "マリカ7漢字 日", true],
+      ["U+5165", "入", "マリカ7漢字 入", true],
+      ["U+8A8D", "認", "マリカ7漢字 認", true],
+      ["U+80FD", "能", "マリカ7漢字 能", true],
+      ["U+7834", "破", "マリカ7漢字 破", true],
+      ["U+99AC", "馬", "マリカ7漢字 馬", true],
+      ["U+6557", "敗", "マリカ7漢字 敗", true],
+      ["U+767A", "発", "マリカ7漢字 発", true],
+      ["U+53CD", "反", "マリカ7漢字 反", true],
+      ["U+756A", "番", "マリカ7漢字 番", true],
+      ["U+5099", "備", "マリカ7漢字 備", true],
+      ["U+5FC5", "必", "マリカ7漢字 必", true],
+      ["U+59EB", "姫", "マリカ7漢字 姫", true],
+      ["U+79D2", "秒", "マリカ7漢字 秒", true],
+      ["U+4E0D", "不", "マリカ7漢字 不", true],
+      ["U+5BCC", "富", "マリカ7漢字 富", true],
+      ["U+5E9C", "府", "マリカ7漢字 府", true],
+      ["U+8CA0", "負", "マリカ7漢字 負", true],
+      ["U+961C", "阜", "マリカ7漢字 阜", true],
+      ["U+90E8", "部", "マリカ7漢字 部", true],
+      ["U+798F", "福", "マリカ7漢字 福", true],
+      ["U+5206", "分", "マリカ7漢字 分", true],
+      ["U+5175", "兵", "マリカ7漢字 兵", true],
+      ["U+7C73", "米", "マリカ7漢字 米", true],
+      ["U+5225", "別", "マリカ7漢字 別", true],
+      ["U+5909", "変", "マリカ7漢字 変", true],
+      ["U+4FDD", "保", "マリカ7漢字 保", true],
+      ["U+5831", "報", "マリカ7漢字 報", true],
+      ["U+65B9", "方", "マリカ7漢字 方", true],
+      ["U+6CD5", "法", "マリカ7漢字 法", true],
+      ["U+90A6", "邦", "マリカ7漢字 邦", true],
+      ["U+5317", "北", "マリカ7漢字 北", true],
+      ["U+672C", "本", "マリカ7漢字 本", true],
+      ["U+679A", "枚", "マリカ7漢字 枚", true],
+      ["U+6E80", "満", "マリカ7漢字 満", true],
+      ["U+7121", "無", "マリカ7漢字 無", true],
+      ["U+540D", "名", "マリカ7漢字 名", true],
+      ["U+6728", "木", "マリカ7漢字 木", true],
+      ["U+623B", "戻", "マリカ7漢字 戻", true],
+      ["U+91CE", "野", "マリカ7漢字 野", true],
+      ["U+7D04", "約", "マリカ7漢字 約", true],
+      ["U+512A", "優", "マリカ7漢字 優", true],
+      ["U+53CB", "友", "マリカ7漢字 友", true],
+      ["U+6709", "有", "マリカ7漢字 有", true],
+      ["U+904A", "遊", "マリカ7漢字 遊", true],
+      ["U+5BB9", "容", "マリカ7漢字 容", true],
+      ["U+7528", "用", "マリカ7漢字 用", true],
+      ["U+8449", "葉", "マリカ7漢字 葉", true],
+      ["U+8981", "要", "マリカ7漢字 要", true],
+      ["U+5229", "利", "マリカ7漢字 利", true],
+      ["U+68A8", "梨", "マリカ7漢字 梨", true],
+      ["U+7406", "理", "マリカ7漢字 理", true],
+      ["U+6D41", "流", "マリカ7漢字 流", true],
+      ["U+4E86", "了", "マリカ7漢字 了", true],
+      ["U+826F", "良", "マリカ7漢字 良", true],
+      ["U+91CF", "量", "マリカ7漢字 量", true],
+      ["U+9818", "領", "マリカ7漢字 領", true],
+      ["U+529B", "力", "マリカ7漢字 力", true],
+      ["U+9023", "連", "マリカ7漢字 連", true],
+      ["U+9332", "録", "マリカ7漢字 録", true],
+      ["U+548C", "和", "マリカ7漢字 和", true],
+      ["U+6E7E", "湾", "マリカ7漢字 湾", true]
+    ];
+    buckets.mkwk = [
+      ["U+4E0A", "上", "マリカWii漢字 上", true],
+      ["U+4E0B", "下", "マリカWii漢字 下", true],
+      ["U+4E0D", "不", "マリカWii漢字 不", true],
+      ["U+4E16", "世", "マリカWii漢字 世", true],
+      ["U+4E2D", "中", "マリカWii漢字 中", true],
+      ["U+4E57", "乗", "マリカWii漢字 乗", true],
+      ["U+4E86", "了", "マリカWii漢字 了", true],
+      ["U+4E8B", "事", "マリカWii漢字 事", true],
+      ["U+4E92", "互", "マリカWii漢字 互", true],
+      ["U+4EBA", "人", "マリカWii漢字 人", true],
+      ["U+4ECA", "今", "マリカWii漢字 今", true],
+      ["U+4ED6", "他", "マリカWii漢字 他", true],
+      ["U+4EE3", "代", "マリカWii漢字 代", true],
+      ["U+4EE5", "以", "マリカWii漢字 以", true],
+      ["U+4EFB", "任", "マリカWii漢字 任", true],
+      ["U+4F1A", "会", "マリカWii漢字 会", true],
+      ["U+4F1D", "伝", "マリカWii漢字 伝", true],
+      ["U+4F3C", "似", "マリカWii漢字 似", true],
+      ["U+4F4D", "位", "マリカWii漢字 位", true],
+      ["U+4F4F", "住", "マリカWii漢字 住", true],
+      ["U+4F53", "体", "マリカWii漢字 体", true],
+      ["U+4F55", "何", "マリカWii漢字 何", true],
+      ["U+4F5C", "作", "マリカWii漢字 作", true],
+      ["U+4F7F", "使", "マリカWii漢字 使", true],
+      ["U+4FDD", "保", "マリカWii漢字 保", true],
+      ["U+4FE1", "信", "マリカWii漢字 信", true],
+      ["U+500B", "個", "マリカWii漢字 個", true],
+      ["U+505C", "停", "マリカWii漢字 停", true],
+      ["U+50AC", "催", "マリカWii漢字 催", true],
+      ["U+5100", "儀", "マリカWii漢字 儀", true],
+      ["U+512A", "優", "マリカWii漢字 優", true],
+      ["U+5143", "元", "マリカWii漢字 元", true],
+      ["U+5148", "先", "マリカWii漢字 先", true],
+      ["U+5165", "入", "マリカWii漢字 入", true],
+      ["U+5168", "全", "マリカWii漢字 全", true],
+      ["U+5171", "共", "マリカWii漢字 共", true],
+      ["U+5185", "内", "マリカWii漢字 内", true],
+      ["U+5186", "円", "マリカWii漢字 円", true],
+      ["U+5199", "写", "マリカWii漢字 写", true],
+      ["U+51AC", "冬", "マリカWii漢字 冬", true],
+      ["U+51B7", "冷", "マリカWii漢字 冷", true],
+      ["U+51FA", "出", "マリカWii漢字 出", true],
+      ["U+5206", "分", "マリカWii漢字 分", true],
+      ["U+5207", "切", "マリカWii漢字 切", true],
+      ["U+521D", "初", "マリカWii漢字 初", true],
+      ["U+5229", "利", "マリカWii漢字 利", true],
+      ["U+5236", "制", "マリカWii漢字 制", true],
+      ["U+524A", "削", "マリカWii漢字 削", true],
+      ["U+524D", "前", "マリカWii漢字 前", true],
+      ["U+5272", "割", "マリカWii漢字 割", true],
+      ["U+529B", "力", "マリカWii漢字 力", true],
+      ["U+52A0", "加", "マリカWii漢字 加", true],
+      ["U+52D5", "動", "マリカWii漢字 動", true],
+      ["U+52DD", "勝", "マリカWii漢字 勝", true],
+      ["U+5316", "化", "マリカWii漢字 化", true],
+      ["U+5339", "匹", "マリカWii漢字 匹", true],
+      ["U+534A", "半", "マリカWii漢字 半", true],
+      ["U+53BB", "去", "マリカWii漢字 去", true],
+      ["U+53C2", "参", "マリカWii漢字 参", true],
+      ["U+53CB", "友", "マリカWii漢字 友", true],
+      ["U+53CD", "反", "マリカWii漢字 反", true],
+      ["U+53D6", "取", "マリカWii漢字 取", true],
+      ["U+53D7", "受", "マリカWii漢字 受", true],
+      ["U+53E4", "古", "マリカWii漢字 古", true],
+      ["U+53EF", "可", "マリカWii漢字 可", true],
+      ["U+53F0", "台", "マリカWii漢字 台", true],
+      ["U+53F3", "右", "マリカWii漢字 右", true],
+      ["U+53F7", "号", "マリカWii漢字 号", true],
+      ["U+5404", "各", "マリカWii漢字 各", true],
+      ["U+5408", "合", "マリカWii漢字 合", true],
+      ["U+540C", "同", "マリカWii漢字 同", true],
+      ["U+540D", "名", "マリカWii漢字 名", true],
+      ["U+5468", "周", "マリカWii漢字 周", true],
+      ["U+548C", "和", "マリカWii漢字 和", true],
+      ["U+54E1", "員", "マリカWii漢字 員", true],
+      ["U+554F", "問", "マリカWii漢字 問", true],
+      ["U+56DE", "回", "マリカWii漢字 回", true],
+      ["U+56FD", "国", "マリカWii漢字 国", true],
+      ["U+571F", "土", "マリカWii漢字 土", true],
+      ["U+5728", "在", "マリカWii漢字 在", true],
+      ["U+5730", "地", "マリカWii漢字 地", true],
+      ["U+578B", "型", "マリカWii漢字 型", true],
+      ["U+57CE", "城", "マリカWii漢字 城", true],
+      ["U+57DF", "域", "マリカWii漢字 域", true],
+      ["U+5802", "堂", "マリカWii漢字 堂", true],
+      ["U+5831", "報", "マリカWii漢字 報", true],
+      ["U+5834", "場", "マリカWii漢字 場", true],
+      ["U+58CA", "壊", "マリカWii漢字 壊", true],
+      ["U+58F0", "声", "マリカWii漢字 声", true],
+      ["U+5909", "変", "マリカWii漢字 変", true],
+      ["U+590F", "夏", "マリカWii漢字 夏", true],
+      ["U+5915", "夕", "マリカWii漢字 夕", true],
+      ["U+591A", "多", "マリカWii漢字 多", true],
+      ["U+72AC", "犬", "マリカWii漢字 犬", true],
+      ["U+5929", "天", "マリカWii漢字 天", true],
+      ["U+592A", "太", "マリカWii漢字 太", true],
+      ["U+5931", "失", "マリカWii漢字 失", true],
+      ["U+597D", "好", "マリカWii漢字 好", true],
+      ["U+59CB", "始", "マリカWii漢字 始", true],
+      ["U+5B57", "字", "マリカWii漢字 字", true],
+      ["U+5B58", "存", "マリカWii漢字 存", true],
+      ["U+5B9A", "定", "マリカWii漢字 定", true],
+      ["U+5B9F", "実", "マリカWii漢字 実", true],
+      ["U+5BA2", "客", "マリカWii漢字 客", true],
+      ["U+5BB9", "容", "マリカWii漢字 容", true],
+      ["U+5BD2", "寒", "マリカWii漢字 寒", true],
+      ["U+5BFE", "対", "マリカWii漢字 対", true],
+      ["U+5C0F", "小", "マリカWii漢字 小", true],
+      ["U+5C4A", "届", "マリカWii漢字 届", true],
+      ["U+5C71", "山", "マリカWii漢字 山", true],
+      ["U+5CA9", "岩", "マリカWii漢字 岩", true],
+      ["U+5CF6", "島", "マリカWii漢字 島", true],
+      ["U+5DDD", "川", "マリカWii漢字 川", true],
+      ["U+5DE5", "工", "マリカWii漢字 工", true],
+      ["U+5DE6", "左", "マリカWii漢字 左", true],
+      ["U+5DE8", "巨", "マリカWii漢字 巨", true],
+      ["U+5E0C", "希", "マリカWii漢字 希", true],
+      ["U+5E33", "帳", "マリカWii漢字 帳", true],
+      ["U+5E73", "平", "マリカWii漢字 平", true],
+      ["U+5E74", "年", "マリカWii漢字 年", true],
+      ["U+5E78", "幸", "マリカWii漢字 幸", true],
+      ["U+5E9C", "府", "マリカWii漢字 府", true],
+      ["U+5EA6", "度", "マリカWii漢字 度", true],
+      ["U+5EF6", "延", "マリカWii漢字 延", true],
+      ["U+5F37", "強", "マリカWii漢字 強", true],
+      ["U+5F53", "当", "マリカWii漢字 当", true],
+      ["U+5F85", "待", "マリカWii漢字 待", true],
+      ["U+5F8C", "後", "マリカWii漢字 後", true],
+      ["U+5F93", "従", "マリカWii漢字 従", true],
+      ["U+5F97", "得", "マリカWii漢字 得", true],
+      ["U+5FC5", "必", "マリカWii漢字 必", true],
+      ["U+5FF5", "念", "マリカWii漢字 念", true],
+      ["U+6027", "性", "マリカWii漢字 性", true],
+      ["U+60C5", "情", "マリカWii漢字 情", true],
+      ["U+610F", "意", "マリカWii漢字 意", true],
+      ["U+6210", "成", "マリカWii漢字 成", true],
+      ["U+6226", "戦", "マリカWii漢字 戦", true],
+      ["U+6240", "所", "マリカWii漢字 所", true],
+      ["U+624B", "手", "マリカWii漢字 手", true],
+      ["U+6271", "扱", "マリカWii漢字 扱", true],
+      ["U+629C", "抜", "マリカWii漢字 抜", true],
+      ["U+629E", "択", "マリカWii漢字 択", true],
+      ["U+62BC", "押", "マリカWii漢字 押", true],
+      ["U+6307", "指", "マリカWii漢字 指", true],
+      ["U+6311", "挑", "マリカWii漢字 挑", true],
+      ["U+632F", "振", "マリカWii漢字 振", true],
+      ["U+63A5", "接", "マリカWii漢字 接", true],
+      ["U+6557", "敗", "マリカWii漢字 敗", true],
+      ["U+6570", "数", "マリカWii漢字 数", true],
+      ["U+6574", "整", "マリカWii漢字 整", true],
+      ["U+6575", "敵", "マリカWii漢字 敵", true],
+      ["U+65AD", "断", "マリカWii漢字 断", true],
+      ["U+65B0", "新", "マリカWii漢字 新", true],
+      ["U+65B9", "方", "マリカWii漢字 方", true],
+      ["U+65D7", "旗", "マリカWii漢字 旗", true],
+      ["U+65E5", "日", "マリカWii漢字 日", true],
+      ["U+65E9", "早", "マリカWii漢字 早", true],
+      ["U+660E", "明", "マリカWii漢字 明", true],
+      ["U+661F", "星", "マリカWii漢字 星", true],
+      ["U+6625", "春", "マリカWii漢字 春", true],
+      ["U+6642", "時", "マリカWii漢字 時", true],
+      ["U+6691", "暑", "マリカWii漢字 暑", true],
+      ["U+66F4", "更", "マリカWii漢字 更", true],
+      ["U+66F8", "書", "マリカWii漢字 書", true],
+      ["U+6700", "最", "マリカWii漢字 最", true],
+      ["U+6708", "月", "マリカWii漢字 月", true],
+      ["U+671B", "望", "マリカWii漢字 望", true],
+      ["U+671F", "期", "マリカWii漢字 期", true],
+      ["U+6728", "木", "マリカWii漢字 木", true],
+      ["U+672C", "本", "マリカWii漢字 本", true],
+      ["U+677F", "板", "マリカWii漢字 板", true],
+      ["U+679C", "果", "マリカWii漢字 果", true],
+      ["U+6804", "栄", "マリカWii漢字 栄", true],
+      ["U+68EE", "森", "マリカWii漢字 森", true],
+      ["U+697D", "楽", "マリカWii漢字 楽", true],
+      ["U+69D8", "様", "マリカWii漢字 様", true],
+      ["U+6A5F", "機", "マリカWii漢字 機", true],
+      ["U+6B21", "次", "マリカWii漢字 次", true],
+      ["U+6B62", "止", "マリカWii漢字 止", true],
+      ["U+6C17", "気", "マリカWii漢字 気", true],
+      ["U+6C34", "水", "マリカWii漢字 水", true],
+      ["U+6C37", "氷", "マリカWii漢字 氷", true],
+      ["U+6C60", "池", "マリカWii漢字 池", true],
+      ["U+6C7A", "決", "マリカWii漢字 決", true],
+      ["U+6CD5", "法", "マリカWii漢字 法", true],
+      ["U+6CE2", "波", "マリカWii漢字 波", true],
+      ["U+6CE8", "注", "マリカWii漢字 注", true],
+      ["U+6D77", "海", "マリカWii漢字 海", true],
+      ["U+6D88", "消", "マリカWii漢字 消", true],
+      ["U+6DF7", "混", "マリカWii漢字 混", true],
+      ["U+6E90", "源", "マリカWii漢字 源", true],
+      ["U+6E96", "準", "マリカWii漢字 準", true],
+      ["U+6EDD", "滝", "マリカWii漢字 滝", true],
+      ["U+706B", "火", "マリカWii漢字 火", true],
+      ["U+708E", "炎", "マリカWii漢字 炎", true],
+      ["U+7121", "無", "マリカWii漢字 無", true],
+      ["U+71B1", "熱", "マリカWii漢字 熱", true],
+      ["U+7206", "爆", "マリカWii漢字 爆", true],
+      ["U+725B", "牛", "マリカWii漢字 牛", true],
+      ["U+7267", "牧", "マリカWii漢字 牧", true],
+      ["U+72B6", "状", "マリカWii漢字 状", true],
+      ["U+7372", "獲", "マリカWii漢字 獲", true],
+      ["U+7387", "率", "マリカWii漢字 率", true],
+      ["U+7389", "玉", "マリカWii漢字 玉", true],
+      ["U+73FE", "現", "マリカWii漢字 現", true],
+      ["U+7403", "球", "マリカWii漢字 球", true],
+      ["U+7406", "理", "マリカWii漢字 理", true],
+      ["U+751F", "生", "マリカWii漢字 生", true],
+      ["U+7528", "用", "マリカWii漢字 用", true],
+      ["U+7533", "申", "マリカWii漢字 申", true],
+      ["U+753A", "町", "マリカWii漢字 町", true],
+      ["U+753B", "画", "マリカWii漢字 画", true],
+      ["U+754C", "界", "マリカWii漢字 界", true],
+      ["U+756A", "番", "マリカWii漢字 番", true],
+      ["U+767A", "発", "マリカWii漢字 発", true],
+      ["U+767B", "登", "マリカWii漢字 登", true],
+      ["U+7684", "的", "マリカWii漢字 的", true],
+      ["U+76EE", "目", "マリカWii漢字 目", true],
+      ["U+76F4", "直", "マリカWii漢字 直", true],
+      ["U+76F8", "相", "マリカWii漢字 相", true],
+      ["U+770C", "県", "マリカWii漢字 県", true],
+      ["U+771F", "真", "マリカWii漢字 真", true],
+      ["U+77E5", "知", "マリカWii漢字 知", true],
+      ["U+7802", "砂", "マリカWii漢字 砂", true],
+      ["U+7834", "破", "マリカWii漢字 破", true],
+      ["U+78BA", "確", "マリカWii漢字 確", true],
+      ["U+793A", "示", "マリカWii漢字 示", true],
+      ["U+79CB", "秋", "マリカWii漢字 秋", true],
+      ["U+79D2", "秒", "マリカWii漢字 秒", true],
+      ["U+79F0", "称", "マリカWii漢字 称", true],
+      ["U+79FB", "移", "マリカWii漢字 移", true],
+      ["U+7A7A", "空", "マリカWii漢字 空", true],
+      ["U+7A81", "突", "マリカWii漢字 突", true],
+      ["U+7B2C", "第", "マリカWii漢字 第", true],
+      ["U+7BA1", "管", "マリカWii漢字 管", true],
+      ["U+7BB1", "箱", "マリカWii漢字 箱", true],
+      ["U+7C73", "米", "マリカWii漢字 米", true],
+      ["U+7D1A", "級", "マリカWii漢字 級", true],
+      ["U+7D42", "終", "マリカWii漢字 終", true],
+      ["U+7D4C", "経", "マリカWii漢字 経", true],
+      ["U+7D75", "絵", "マリカWii漢字 絵", true],
+      ["U+7D99", "継", "マリカWii漢字 継", true],
+      ["U+7D9A", "続", "マリカWii漢字 続", true],
+      ["U+7DCF", "総", "マリカWii漢字 総", true],
+      ["U+7DD2", "緒", "マリカWii漢字 緒", true],
+      ["U+7F6E", "置", "マリカWii漢字 置", true],
+      ["U+7FCC", "翌", "マリカWii漢字 翌", true],
+      ["U+8003", "考", "マリカWii漢字 考", true],
+      ["U+8005", "者", "マリカWii漢字 者", true],
+      ["U+80FD", "能", "マリカWii漢字 能", true],
+      ["U+81EA", "自", "マリカWii漢字 自", true],
+      ["U+82F1", "英", "マリカWii漢字 英", true],
+      ["U+8349", "草", "マリカWii漢字 草", true],
+      ["U+843D", "落", "マリカWii漢字 落", true],
+      ["U+884C", "行", "マリカWii漢字 行", true],
+      ["U+8868", "表", "マリカWii漢字 表", true],
+      ["U+8981", "要", "マリカWii漢字 要", true],
+      ["U+8987", "覇", "マリカWii漢字 覇", true],
+      ["U+898B", "見", "マリカWii漢字 見", true],
+      ["U+89A7", "覧", "マリカWii漢字 覧", true],
+      ["U+8A00", "言", "マリカWii漢字 言", true],
+      ["U+8A08", "計", "マリカWii漢字 計", true],
+      ["U+8A18", "記", "マリカWii漢字 記", true],
+      ["U+8A2D", "設", "マリカWii漢字 設", true],
+      ["U+8A31", "許", "マリカWii漢字 許", true],
+      ["U+8A33", "訳", "マリカWii漢字 訳", true],
+      ["U+8A66", "試", "マリカWii漢字 試", true],
+      ["U+8A73", "詳", "マリカWii漢字 詳", true],
+      ["U+8A89", "誉", "マリカWii漢字 誉", true],
+      ["U+8A8D", "認", "マリカWii漢字 認", true],
+      ["U+8AAC", "説", "マリカWii漢字 説", true],
+      ["U+8AAD", "読", "マリカWii漢字 読", true],
+      ["U+8AF8", "諸", "マリカWii漢字 諸", true],
+      ["U+8CA0", "負", "マリカWii漢字 負", true],
+      ["U+8D70", "走", "マリカWii漢字 走", true],
+      ["U+8D77", "起", "マリカWii漢字 起", true],
+      ["U+8DB3", "足", "マリカWii漢字 足", true],
+      ["U+8DDD", "距", "マリカWii漢字 距", true],
+      ["U+8ECA", "車", "マリカWii漢字 車", true],
+      ["U+8EE2", "転", "マリカWii漢字 転", true],
+      ["U+8FBC", "込", "マリカWii漢字 込", true],
+      ["U+8FD1", "近", "マリカWii漢字 近", true],
+      ["U+8FD4", "返", "マリカWii漢字 返", true],
+      ["U+8FFD", "追", "マリカWii漢字 追", true],
+      ["U+9001", "送", "マリカWii漢字 送", true],
+      ["U+9006", "逆", "マリカWii漢字 逆", true],
+      ["U+901A", "通", "マリカWii漢字 通", true],
+      ["U+901F", "速", "マリカWii漢字 速", true],
+      ["U+904A", "遊", "マリカWii漢字 遊", true],
+      ["U+904B", "運", "マリカWii漢字 運", true],
+      ["U+904E", "過", "マリカWii漢字 過", true],
+      ["U+9053", "道", "マリカWii漢字 道", true],
+      ["U+9060", "遠", "マリカWii漢字 遠", true],
+      ["U+9078", "選", "マリカWii漢字 選", true],
+      ["U+90FD", "都", "マリカWii漢字 都", true],
+      ["U+914D", "配", "マリカWii漢字 配", true],
+      ["U+91CF", "量", "マリカWii漢字 量", true],
+      ["U+9332", "録", "マリカWii漢字 録", true],
+      ["U+9577", "長", "マリカWii漢字 長", true],
+      ["U+958B", "開", "マリカWii漢字 開", true],
+      ["U+9593", "間", "マリカWii漢字 間", true],
+      ["U+964D", "降", "マリカWii漢字 降", true],
+      ["U+9650", "限", "マリカWii漢字 限", true],
+      ["U+9664", "除", "マリカWii漢字 除", true],
+      ["U+967D", "陽", "マリカWii漢字 陽", true],
+      ["U+96C6", "集", "マリカWii漢字 集", true],
+      ["U+96E2", "離", "マリカWii漢字 離", true],
+      ["U+96EA", "雪", "マリカWii漢字 雪", true],
+      ["U+96FB", "電", "マリカWii漢字 電", true],
+      ["U+9762", "面", "マリカWii漢字 面", true],
+      ["U+97D3", "韓", "マリカWii漢字 韓", true],
+      ["U+9806", "順", "マリカWii漢字 順", true],
+      ["U+9818", "領", "マリカWii漢字 領", true],
+      ["U+984C", "題", "マリカWii漢字 題", true],
+      ["U+9854", "顔", "マリカWii漢字 顔", true],
+      ["U+98DB", "飛", "マリカWii漢字 飛", true],
+      ["U+9AD8", "高", "マリカWii漢字 高", true]
+    ];
+    buckets.mkw = [
+      ["U+F000", "マリカWii 黒色の「？」ボックス", "マリカWii 黒色の「？」ボックス", false],
+      ["U+F060", "マリカWii 空白・スペース", "マリカWii 空白・スペース", false],
+      ["U+F061", "マリカWii ★1つ", "マリカWii ★1つ", false],
+      ["U+F062", "マリカWii ★2つ", "マリカWii ★2つ", false],
+      ["U+F063", "マリカWii ★3つ", "マリカWii ★3つ", false],
+      ["U+F064", "マリカWii Wiiハンドル", "マリカWii Wiiハンドル", false],
+      ["U+F065", "マリカWii Wiiハンドル ★1", "マリカWii Wiiハンドル ★1", false],
+      ["U+F066", "マリカWii Wiiハンドル ★2", "マリカWii Wiiハンドル ★2", false],
+      ["U+F067", "マリカWii Wiiハンドル ★3", "マリカWii Wiiハンドル ★3", false],
+      ["U+F068", "マリカWii コイン", "マリカWii コイン", false],
+      ["U+F069", "マリカWii 風船", "マリカWii 風船", false],
+      ["U+F06A", "マリカWii 金トロフィー", "マリカWii 金トロフィー", false],
+      ["U+F06B", "マリカWii 銀トロフィー", "マリカWii 銀トロフィー", false],
+      ["U+F06C", "マリカWii 銅トロフィー", "マリカWii 銅トロフィー", false],
+      ["U+F06D", "マリカWii 王冠", "マリカWii 王冠", false],
+      ["U+F074", "マリカWii 金ハンドル", "マリカWii 金ハンドル", false],
+      ["U+F075", "マリカWii 金ハンドル ★1", "マリカWii 金ハンドル ★1", false],
+      ["U+F076", "マリカWii 金ハンドル ★2", "マリカWii 金ハンドル ★2", false],
+      ["U+F077", "マリカWii 金ハンドル ★3", "マリカWii 金ハンドル ★3", false],
+      ["U+F030", "マリカWii Wiiリモコン 2ボタン", "マリカWii Wiiリモコン 2ボタン", false],
+      ["U+F031", "マリカWii 小さい 2ボタン", "マリカWii 小さい 2ボタン", false],
+      ["U+F034", "マリカWii Wiiリモコン Aボタン", "マリカWii Wiiリモコン Aボタン", false],
+      ["U+F035", "マリカWii 小さい Aボタン", "マリカWii 小さい Aボタン", false],
+      ["U+F038", "マリカWii クラコン Aボタン", "マリカWii クラコン Aボタン", false],
+      ["U+F03C", "マリカWii GCコン Aボタン", "マリカWii GCコン Aボタン", false],
+      ["U+F041", "マリカWii Wiiリモコン Bボタン", "マリカWii Wiiリモコン Bボタン", false],
+      ["U+F043", "マリカWii Wiiリモコン 1ボタン", "マリカWii Wiiリモコン 1ボタン", false],
+      ["U+F044", "マリカWii Wiiリモコン +ボタン", "マリカWii Wiiリモコン +ボタン", false],
+      ["U+F047", "マリカWii 小さい +ボタン", "マリカWii 小さい +ボタン", false],
+      ["U+F050", "マリカWii クラコン Bボタン", "マリカWii クラコン Bボタン", false],
+      ["U+F058", "マリカWii GCコン Bボタン", "マリカWii GCコン Bボタン", false],
+      ["U+F05E", "マリカWii クラコン Sボタン", "マリカWii クラコン Sボタン", false],
+      ["U+F078", "マリカWii 青色の A", "マリカWii 青色の A", false],
+      ["U+F079", "マリカWii 青色の B", "マリカWii 青色の B", false],
+      ["U+F07A", "マリカWii 青色の C", "マリカWii 青色の C", false],
+      ["U+F07B", "マリカWii 青色の D", "マリカWii 青色の D", false],
+      ["U+F07C", "マリカWii 青色の E", "マリカWii 青色の E", false],
+      ["U+F102", "マリカWii 透明・非表示", "マリカWii 透明・非表示", false],
+      ["U+F103", "マリカWii No Player", "マリカWii No Player", false],
+      ["U+F108", "マリカWii 黄枠 P1", "マリカWii 黄枠 P1", false],
+      ["U+F109", "マリカWii 黄枠 P2", "マリカWii 黄枠 P2", false],
+      ["U+F10A", "マリカWii 黄枠 P3", "マリカWii 黄枠 P3", false],
+      ["U+F10B", "マリカWii 黄枠 P4", "マリカWii 黄枠 P4", false],
+      ["U+F110", "マリカWii 青枠 P1", "マリカWii 青枠 P1", false],
+      ["U+F111", "マリカWii 青枠 P2", "マリカWii 青枠 P2", false],
+      ["U+F112", "マリカWii 青枠 P3", "マリカWii 青枠 P3", false],
+      ["U+F113", "マリカWii 青枠 P4", "マリカWii 青枠 P4", false],
+      ["U+F118", "マリカWii ピンク枠 P1", "マリカWii ピンク枠 P1", false],
+      ["U+F119", "マリカWii ピンク枠 P2", "マリカWii ピンク枠 P2", false],
+      ["U+F11A", "マリカWii ピンク枠 P3", "マリカWii ピンク枠 P3", false],
+      ["U+F11B", "マリカWii ピンク枠 P4", "マリカWii ピンク枠 P4", false],
+      ["U+F120", "マリカWii 緑枠 P1", "マリカWii 緑枠 P1", false],
+      ["U+F121", "マリカWii 緑枠 P2", "マリカWii 緑枠 P2", false],
+      ["U+F122", "マリカWii 緑枠 P3", "マリカWii 緑枠 P3", false],
+      ["U+F123", "マリカWii 緑枠 P4", "マリカWii 緑枠 P4", false],
+      ["U+F128", "マリカWii 白枠 P1", "マリカWii 白枠 P1", false],
+      ["U+F129", "マリカWii 白枠 P2", "マリカWii 白枠 P2", false],
+      ["U+F12A", "マリカWii 白枠 P3", "マリカWii 白枠 P3", false],
+      ["U+F12B", "マリカWii 白枠 P4", "マリカWii 白枠 P4", false],
+      ["U+E000", "DSi共通 Aボタン", "DSi共通 Aボタン", false],
+      ["U+E001", "DSi共通 Bボタン", "DSi共通 Bボタン", false],
+      ["U+E002", "DSi共通 Xボタン", "DSi共通 Xボタン", false],
+      ["U+E003", "DSi共通 Yボタン", "DSi共通 Yボタン", false],
+      ["U+E004", "DSi共通 Lボタン", "DSi共通 Lボタン", false],
+      ["U+E005", "DSi共通 Rボタン", "DSi共通 Rボタン", false],
+      ["U+E006", "DSi共通 十字キー", "DSi共通 十字キー", false],
+      ["U+E019", "DSi共通 右矢印 →", "DSi共通 右矢印 →", false],
+      ["U+E01A", "DSi共通 左矢印 ←", "DSi共通 左矢印 ←", false],
+      ["U+E01B", "DSi共通 上矢印 ↑", "DSi共通 上矢印 ↑", false],
+      ["U+E01C", "DSi共通 下矢印 ↓", "DSi共通 下矢印 ↓", false],
+      ["U+E020", "DSi共通 バツ印 ×", "DSi共通 バツ印 ×", false],
+      ["U+E007", "DSi共通 時計", "DSi共通 時計", false],
+      ["U+E008", "DSi共通 喜び", "DSi共通 喜び", false],
+      ["U+E009", "DSi共通 怒り", "DSi共通 怒り", false],
+      ["U+E00A", "DSi共通 悲しみ", "DSi共通 悲しみ", false],
+      ["U+E00B", "DSi共通 真顔", "DSi共通 真顔", false],
+      ["U+E00C", "DSi共通 太陽", "DSi共通 太陽", false],
+      ["U+E00D", "DSi共通 雲", "DSi共通 雲", false],
+      ["U+E00E", "DSi共通 傘", "DSi共通 傘", false],
+      ["U+E00F", "DSi共通 鍵マーク", "DSi共通 鍵マーク", false],
+      ["U+E010", "DSi共通 ！ボックス", "DSi共通 ！ボックス", false],
+      ["U+E011", "DSi共通 ？ボックス", "DSi共通 ？ボックス", false],
+      ["U+E012", "DSi共通 メール", "DSi共通 メール", false],
+      ["U+E013", "DSi共通 携帯", "DSi共通 携帯", false],
+      ["U+E014", "DSi共通 ドットブロック", "DSi共通 ドットブロック", false],
+      ["U+E015", "DSi共通 スペード ♠", "DSi共通 スペード ♠", false],
+      ["U+E016", "DSi共通 ダイヤ ♦", "DSi共通 ダイヤ ♦", false],
+      ["U+E017", "DSi共通 ハート ♥", "DSi共通 ハート ♥", false],
+      ["U+E018", "DSi共通 クラブ ♣", "DSi共通 クラブ ♣", false],
+      ["U+2460", "デジタル 0（①）", "デジタル 0（①）", true],
+      ["U+2461", "デジタル 1（②）", "デジタル 1（②）", true],
+      ["U+2462", "デジタル 2（③）", "デジタル 2（③）", true],
+      ["U+2463", "デジタル 3（④）", "デジタル 3（④）", true],
+      ["U+2464", "デジタル 4（⑤）", "デジタル 4（⑤）", true],
+      ["U+2465", "デジタル 5（⑥）", "デジタル 5（⑥）", true],
+      ["U+2466", "デジタル 6（⑦）", "デジタル 6（⑦）", true],
+      ["U+2467", "デジタル 7（⑧）", "デジタル 7（⑧）", true],
+      ["U+2468", "デジタル 8（⑨）", "デジタル 8（⑨）", true],
+      ["U+2469", "デジタル 9（⑩）", "デジタル 9（⑩）", true],
+      ["U+246A", "デジタル :（⑪）", "デジタル :（⑪）", true],
+      ["U+246B", "デジタル .（⑫）", "デジタル .（⑫）", true],
+      ["U+246C", "デジタル /（⑬）", "デジタル /（⑬）", true],
+      ["U+246D", "デジタル -（⑭）", "デジタル -（⑭）", true],
+      ["U+246E", "デジタル +（⑮）", "デジタル +（⑮）", true],
+      ["U+00BF", "記号・図形・矢印・上付き ¿", "記号・図形・矢印・上付き ¿", true],
+      ["U+00A1", "記号・図形・矢印・上付き ¡", "記号・図形・矢印・上付き ¡", true],
+      ["U+00AB", "記号・図形・矢印・上付き «", "記号・図形・矢印・上付き «", true],
+      ["U+00BB", "記号・図形・矢印・上付き »", "記号・図形・矢印・上付き »", true],
+      ["U+00B7", "記号・図形・矢印・上付き ·", "記号・図形・矢印・上付き ·", true],
+      ["U+00D7", "記号・図形・矢印・上付き ×", "記号・図形・矢印・上付き ×", true],
+      ["U+00F7", "記号・図形・矢印・上付き ÷", "記号・図形・矢印・上付き ÷", true],
+      ["U+00B1", "記号・図形・矢印・上付き ±", "記号・図形・矢印・上付き ±", true],
+      ["U+221E", "記号・図形・矢印・上付き ∞", "記号・図形・矢印・上付き ∞", true],
+      ["U+00A7", "記号・図形・矢印・上付き §", "記号・図形・矢印・上付き §", true],
+      ["U+00A9", "記号・図形・矢印・上付き ©", "記号・図形・矢印・上付き ©", true],
+      ["U+00AE", "記号・図形・矢印・上付き ®", "記号・図形・矢印・上付き ®", true],
+      ["U+2122", "記号・図形・矢印・上付き ™", "記号・図形・矢印・上付き ™", true],
+      ["U+00BA", "記号・図形・矢印・上付き º", "記号・図形・矢印・上付き º", true],
+      ["U+00AA", "記号・図形・矢印・上付き ª", "記号・図形・矢印・上付き ª", true],
+      ["U+266D", "記号・図形・矢印・上付き ♭", "記号・図形・矢印・上付き ♭", true],
+      ["U+266A", "記号・図形・矢印・上付き ♪", "記号・図形・矢印・上付き ♪", true],
+      ["U+2234", "記号・図形・矢印・上付き ∴", "記号・図形・矢印・上付き ∴", true],
+      ["U+2190", "記号・図形・矢印・上付き ←", "記号・図形・矢印・上付き ←", true],
+      ["U+2192", "記号・図形・矢印・上付き →", "記号・図形・矢印・上付き →", true],
+      ["U+2191", "記号・図形・矢印・上付き ↑", "記号・図形・矢印・上付き ↑", true],
+      ["U+2193", "記号・図形・矢印・上付き ↓", "記号・図形・矢印・上付き ↓", true],
+      ["U+25C0", "記号・図形・矢印・上付き ◀", "記号・図形・矢印・上付き ◀", true],
+      ["U+25B6", "記号・図形・矢印・上付き ▶", "記号・図形・矢印・上付き ▶", true],
+      ["U+25B2", "記号・図形・矢印・上付き ▲", "記号・図形・矢印・上付き ▲", true],
+      ["U+25BC", "記号・図形・矢印・上付き ▼", "記号・図形・矢印・上付き ▼", true]
+    ];
 
     for (const [cat, rows] of Object.entries(buckets)) {
       document.getElementById(`grid-${cat}`).innerHTML = rows.map(([code, alt, desc, common, n = 1]) => {
         const ch = codeToChar(code).repeat(n);
         const entity = codeToEntity(code).repeat(n);
         const codeText = Array(n).fill(code).join(" ");
+        if (cat === "mkwk" || cat === "mk7k") return `<button type="button" class="key" data-key="${esc(ch)}" data-search="${esc(`${code} ${alt} ${desc}`.toLowerCase())}" title="${code}">${esc(ch)}</button>`;
         return `
           <article class="card" data-search="${esc(`${code} ${alt} ${desc}`.toLowerCase())}">
             <div class="preview${common ? " show" : ""}" aria-hidden="true">${common ? esc(ch) : ""}</div>
@@ -484,29 +1312,41 @@
               <div class="desc">${esc(desc)}</div>
             </div>
             <div class="actions">
+              <button type="button" data-key="${esc(ch)}">入力</button>
               <button type="button" data-copy="${esc(ch)}">文字</button>
               <button type="button" data-copy="${esc(codeText)}">コード</button>
               <button type="button" data-copy="${esc(entity)}">実体参照</button>
             </div>
           </article>`;
       }).join("");
+      if (cat === "mkwk" || cat === "mk7k") document.getElementById(`grid-${cat}`).classList.add("keys");
     }
 
-    let activeCat = "all", query = "";
+    const CATS = ["ds", "wii", "wiiu", "n3ds", "mkw", "mkwk", "mk7k"];
+    const activeCats = new Set();
+    let query = "";
     function applyFilters() {
       const q = query.trim().toLowerCase();
+      let anyShown = false;
       document.querySelectorAll("main > section").forEach(sec => {
         const cat = sec.dataset.cat;
-        const show = activeCat === "all" || activeCat === cat;
+        const show = activeCats.has(cat) || (activeCats.size === 0 && q !== "");
         sec.style.display = show ? "" : "none";
         if (!show) return;
+        anyShown = true;
         let count = 0;
-        sec.querySelectorAll(".card").forEach(card => {
+        sec.querySelectorAll(".card, .key").forEach(card => {
           const ok = !q || card.dataset.search.includes(q);
           card.style.display = ok ? "" : "none";
           if (ok) count++;
         });
         document.getElementById(`count-${cat}`).textContent = `${count} 件`;
+      });
+      document.getElementById("composeBar").style.display = anyShown ? "block" : "none";
+      document.getElementById("hint").style.display = anyShown ? "none" : "";
+      document.querySelectorAll(".tab").forEach(t => {
+        const c = t.dataset.cat;
+        t.classList.toggle("active", c === "all" ? CATS.every(x => activeCats.has(x)) : activeCats.has(c));
       });
     }
 
@@ -514,8 +1354,10 @@
     document.getElementById("categoryTabs").addEventListener("click", e => {
       const btn = e.target.closest(".tab");
       if (!btn) return;
-      activeCat = btn.dataset.cat;
-      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === btn));
+      const c = btn.dataset.cat;
+      if (c === "all") {
+        if (CATS.every(x => activeCats.has(x))) activeCats.clear(); else CATS.forEach(x => activeCats.add(x));
+      } else if (activeCats.has(c)) activeCats.delete(c); else activeCats.add(c);
       applyFilters();
     });
 
@@ -538,7 +1380,59 @@
       return ok;
     }
 
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toast.classList.remove("show"), 1500);
+    }
+    const composeInput = document.getElementById("composeInput");
+    const MAX_LEN = 10;
+    const cpLen = t => Array.from(t).length;
+    const updateCount = () => { document.getElementById("composeCount").textContent = `${cpLen(composeInput.value)}/${MAX_LEN}`; };
+    function clampInput() {
+      if (cpLen(composeInput.value) > MAX_LEN) {
+        composeInput.value = Array.from(composeInput.value).slice(0, MAX_LEN).join("");
+        showToast(`入力は${MAX_LEN}文字までです`);
+      }
+      updateCount();
+    }
+    composeInput.addEventListener("input", e => { if (!e.isComposing) clampInput(); else updateCount(); });
+    composeInput.addEventListener("compositionend", clampInput);
+    document.getElementById("composeCopy").addEventListener("click", async () => {
+      if (!composeInput.value) { showToast("入力欄が空です"); return; }
+      const ok = await copyText(composeInput.value);
+      showToast(ok ? `コピー: ${composeInput.value}` : "コピーに失敗しました");
+    });
+    document.getElementById("composeDel").addEventListener("click", () => {
+      const v = composeInput.value;
+      let a = composeInput.selectionStart ?? v.length, b = composeInput.selectionEnd ?? v.length;
+      if (a === b) { const before = Array.from(v.slice(0, a)); const last = before.pop() || ""; a -= last.length; }
+      composeInput.value = v.slice(0, a) + v.slice(b);
+      composeInput.setSelectionRange(a, a);
+      updateCount();
+    });
+    // マウス操作ではキーを押しても入力欄のフォーカスを外さない（タッチのスクロールは妨げない）
+    document.querySelector("main").addEventListener("mousedown", e => { if (e.target.closest("button[data-key]")) e.preventDefault(); });
+
+    document.getElementById("composeClear").addEventListener("click", () => { composeInput.value = ""; updateCount(); });
+
     document.querySelector("main").addEventListener("click", async e => {
+      const key = e.target.closest("button[data-key]");
+      if (key) {
+        const v = composeInput.value;
+        const a = composeInput.selectionStart ?? v.length, b = composeInput.selectionEnd ?? v.length;
+        const room = MAX_LEN - cpLen(v.slice(0, a) + v.slice(b));
+        if (room <= 0) { showToast(`入力は${MAX_LEN}文字までです`); return; }
+        const add = Array.from(key.dataset.key).slice(0, room).join("");
+        if (add !== key.dataset.key) showToast(`入力は${MAX_LEN}文字までです`);
+        composeInput.value = v.slice(0, a) + add + v.slice(b);
+        const pos = a + add.length;
+        composeInput.setSelectionRange(pos, pos);
+        updateCount();
+        return;
+      }
       const btn = e.target.closest("button[data-copy]");
       if (!btn) return;
       const text = btn.dataset.copy;
@@ -550,6 +1444,14 @@
       clearTimeout(toast._t);
       toast._t = setTimeout(() => toast.classList.remove("show"), 1500);
     });
+
+    // スマホのキーボード表示中でも、入力欄のバーが画面の一番上に残るようにする
+    if (window.visualViewport) {
+      const vv = window.visualViewport, bar = document.getElementById("composeBar");
+      const follow = () => { bar.style.transform = vv.offsetTop > 0 ? `translateY(${vv.offsetTop}px)` : ""; };
+      vv.addEventListener("resize", follow);
+      vv.addEventListener("scroll", follow);
+    }
 
     applyFilters();
   </script>
