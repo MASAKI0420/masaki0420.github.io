@@ -218,7 +218,7 @@
   <header>
     <div class="container">
       <h1>任天堂特殊記号一覧</h1>
-      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全981件）</p>
+      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全1106件）</p>
     </div>
   </header>
 
@@ -230,6 +230,7 @@
         <button class="tab" data-cat="wii">Wii用</button>
         <button class="tab" data-cat="wiiu">Wii U用</button>
         <button class="tab" data-cat="n3ds">3DS系</button>
+        <button class="tab" data-cat="switch">Switch用特殊記号一覧</button>
         <button class="tab" data-cat="mkw">マリカWii</button>
         <button class="tab" data-cat="mkwk">マリカWii漢字一覧</button>
         <button class="tab" data-cat="mk7k">マリカ7漢字一覧</button>
@@ -271,6 +272,10 @@
     <section data-cat="n3ds">
       <div class="section-head"><h2>ニンテンドー3DS系（特殊記号＋通常記号）</h2><span class="count" id="count-n3ds"></span></div>
       <div class="grid" id="grid-n3ds"></div>
+    </section>
+    <section data-cat="switch">
+      <div class="section-head"><h2>Switch用特殊記号一覧（U+E0A0〜）</h2><span class="count" id="count-switch"></span></div>
+      <div class="grid" id="grid-switch"></div>
     </section>
     <section data-cat="mkw">
       <div class="section-head"><h2>マリオカートWii 特殊記号</h2><span class="count" id="count-mkw"></span></div>
@@ -419,6 +424,7 @@
       ["U+E07E","✜ 左から右","ニンテンドー3DSコントロールパッド左右"]
     ];
 
+    const isKeyCat = c => c === "mkwk" || c === "mk7k";
     const esc = s => s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
     const codeToChar = c => String.fromCodePoint(parseInt(c.replace("U+", ""), 16));
     const codeToEntity = c => `&#x${c.replace("U+", "")};`;
@@ -442,7 +448,7 @@
       ["U+0020","","空白7つ分（半角スペース×7）",7]
     ].map(([c, a, d, n]) => [c, a, d, true, n || 1]);
 
-    const buckets = { ds: [], wii: [], wiiu: [], n3ds: [], mkw: [], mkwk: [], mk7k: [] };
+    const buckets = { ds: [], wii: [], wiiu: [], n3ds: [], switch: [], mkw: [], mkwk: [], mk7k: [] };
     for (const row of RAW_DATA) buckets[getCat(row[0])].push(row);
     const SYSTEM_3DS = [
       ["U+E000", "Aボタン", "Aボタン"],
@@ -586,6 +592,133 @@
       ["U+E097", "左上矢印", "Wii U 左上矢印"]
     ];
     buckets.wiiu = SYSTEM_WIIU;
+    buckets.switch = [
+      ["U+E0A0", "Aボタン", "Switch Aボタン"],
+      ["U+E0A1", "Bボタン", "Switch Bボタン"],
+      ["U+E0A2", "Xボタン", "Switch Xボタン"],
+      ["U+E0A3", "Yボタン", "Switch Yボタン"],
+      ["U+E0A4", "Lボタン", "Switch Lボタン"],
+      ["U+E0A5", "Rボタン", "Switch Rボタン"],
+      ["U+E0A6", "ZLボタン", "Switch ZLボタン"],
+      ["U+E0A7", "ZRボタン", "Switch ZRボタン"],
+      ["U+E0A8", "SLボタン", "Switch SLボタン"],
+      ["U+E0A9", "SRボタン", "Switch SRボタン"],
+      ["U+E0AA", "十字ボタン（全体）", "Switch 十字ボタン（全体）"],
+      ["U+E0AB", "十字ボタン（上）", "Switch 十字ボタン（上）"],
+      ["U+E0AC", "十字ボタン（下）", "Switch 十字ボタン（下）"],
+      ["U+E0AD", "十字ボタン（左）", "Switch 十字ボタン（左）"],
+      ["U+E0AE", "十字ボタン（右）", "Switch 十字ボタン（右）"],
+      ["U+E0AF", "十字ボタン（上下）", "Switch 十字ボタン（上下）"],
+      ["U+E0B0", "十字ボタン（左右）", "Switch 十字ボタン（左右）"],
+      ["U+E0B1", "上ボタン（▲）", "Switch 上ボタン（▲）"],
+      ["U+E0B2", "下ボタン（▼）", "Switch 下ボタン（▼）"],
+      ["U+E0B3", "左ボタン（◀）", "Switch 左ボタン（◀）"],
+      ["U+E0B4", "右ボタン（▶）", "Switch 右ボタン（▶）"],
+      ["U+E0B5", "＋ボタン", "Switch ＋ボタン"],
+      ["U+E0B6", "－ボタン", "Switch －ボタン"],
+      ["U+E0B7", "HOMEボタン（家マーク）", "Switch HOMEボタン（家マーク）"],
+      ["U+E0B8", "キャプチャーボタン", "Switch キャプチャーボタン"],
+      ["U+E0B9", "シンクロボタン・特殊ボタン1", "Switch シンクロボタン・特殊ボタン1"],
+      ["U+E0BA", "シンクロボタン・特殊ボタン2", "Switch シンクロボタン・特殊ボタン2"],
+      ["U+E0C0", "スティック（ニュートラル）", "Switch スティック（ニュートラル）"],
+      ["U+E0C1", "Lスティック", "Switch Lスティック"],
+      ["U+E0C2", "Rスティック", "Switch Rスティック"],
+      ["U+E0C3", "スティック押し込み", "Switch スティック押し込み"],
+      ["U+E0C4", "Lスティック押し込み", "Switch Lスティック押し込み"],
+      ["U+E0C5", "Rスティック押し込み", "Switch Rスティック押し込み"],
+      ["U+E0C6", "スティック上入力", "Switch スティック上入力"],
+      ["U+E0C7", "スティック下入力", "Switch スティック下入力"],
+      ["U+E0C8", "スティック左入力", "Switch スティック左入力"],
+      ["U+E0C9", "スティック右入力", "Switch スティック右入力"],
+      ["U+E0CA", "Lスティック上入力", "Switch Lスティック上入力"],
+      ["U+E0CB", "Lスティック下入力", "Switch Lスティック下入力"],
+      ["U+E0CC", "Lスティック左入力", "Switch Lスティック左入力"],
+      ["U+E0CD", "Lスティック右入力", "Switch Lスティック右入力"],
+      ["U+E0CE", "Rスティック上入力", "Switch Rスティック上入力"],
+      ["U+E0CF", "Rスティック下入力", "Switch Rスティック下入力"],
+      ["U+E0D0", "Rスティック左入力", "Switch Rスティック左入力"],
+      ["U+E0D1", "Rスティック右入力", "Switch Rスティック右入力"],
+      ["U+E0D2", "スティック回転・傾け矢印1", "Switch スティック回転・傾け矢印1"],
+      ["U+E0D3", "スティック回転・傾け矢印2", "Switch スティック回転・傾け矢印2"],
+      ["U+E0D4", "スティック回転・傾け矢印3", "Switch スティック回転・傾け矢印3"],
+      ["U+E0D5", "スティック回転・傾け矢印4", "Switch スティック回転・傾け矢印4"],
+      ["U+E0D6", "スティック回転・傾け矢印5", "Switch スティック回転・傾け矢印5"],
+      ["U+E0E0", "Joy-Con 2本持ち", "Switch Joy-Con 2本持ち"],
+      ["U+E0E1", "Joy-Con グリップ装着", "Switch Joy-Con グリップ装着"],
+      ["U+E0E2", "Joy-Con（L）縦持ち", "Switch Joy-Con（L）縦持ち"],
+      ["U+E0E3", "Joy-Con（R）縦持ち", "Switch Joy-Con（R）縦持ち"],
+      ["U+E0E4", "Joy-Con（L）横持ち", "Switch Joy-Con（L）横持ち"],
+      ["U+E0E5", "Joy-Con（R）横持ち", "Switch Joy-Con（R）横持ち"],
+      ["U+E0E6", "Proコントローラー", "Switch Proコントローラー"],
+      ["U+E0E7", "コントローラー・本体形状1", "Switch コントローラー・本体形状1"],
+      ["U+E0E8", "コントローラー・本体形状2", "Switch コントローラー・本体形状2"],
+      ["U+E0E9", "コントローラー・本体形状3", "Switch コントローラー・本体形状3"],
+      ["U+E0EA", "コントローラー・本体形状4", "Switch コントローラー・本体形状4"],
+      ["U+E0EB", "ジャイロ・傾け操作1", "Switch ジャイロ・傾け操作1"],
+      ["U+E0EC", "ジャイロ・傾け操作2", "Switch ジャイロ・傾け操作2"],
+      ["U+E0ED", "ジャイロ・傾け操作3", "Switch ジャイロ・傾け操作3"],
+      ["U+E0EE", "ジャイロ・傾け操作4", "Switch ジャイロ・傾け操作4"],
+      ["U+E0EF", "ジャイロ・傾け操作5", "Switch ジャイロ・傾け操作5"],
+      ["U+E0F0", "ジャイロ・傾け操作6", "Switch ジャイロ・傾け操作6"],
+      ["U+E0F1", "ジャイロ・傾け操作7", "Switch ジャイロ・傾け操作7"],
+      ["U+E0F2", "ジャイロ・傾け操作8", "Switch ジャイロ・傾け操作8"],
+      ["U+E0F3", "ジャイロ・傾け操作9", "Switch ジャイロ・傾け操作9"],
+      ["U+E0F4", "ジャイロ・傾け操作10", "Switch ジャイロ・傾け操作10"],
+      ["U+E0F5", "ジャイロ・傾け操作11", "Switch ジャイロ・傾け操作11"],
+      ["U+E100", "バッテリー・充電アイコン1", "Switch バッテリー・充電アイコン1"],
+      ["U+E101", "バッテリー・充電アイコン2", "Switch バッテリー・充電アイコン2"],
+      ["U+E102", "バッテリー・充電アイコン3", "Switch バッテリー・充電アイコン3"],
+      ["U+E103", "バッテリー・充電アイコン4", "Switch バッテリー・充電アイコン4"],
+      ["U+E104", "バッテリー・充電アイコン5", "Switch バッテリー・充電アイコン5"],
+      ["U+E105", "バッテリー・充電アイコン6", "Switch バッテリー・充電アイコン6"],
+      ["U+E110", "通知・警告・チェックマーク1", "Switch 通知・警告・チェックマーク1"],
+      ["U+E111", "通知・警告・チェックマーク2", "Switch 通知・警告・チェックマーク2"],
+      ["U+E112", "通知・警告・チェックマーク3", "Switch 通知・警告・チェックマーク3"],
+      ["U+E113", "通知・警告・チェックマーク4", "Switch 通知・警告・チェックマーク4"],
+      ["U+E114", "通知・警告・チェックマーク5", "Switch 通知・警告・チェックマーク5"],
+      ["U+E115", "通知・警告・チェックマーク6", "Switch 通知・警告・チェックマーク6"],
+      ["U+E116", "通知・警告・チェックマーク7", "Switch 通知・警告・チェックマーク7"],
+      ["U+E121", "音量・画面・タッチUI1", "Switch 音量・画面・タッチUI1"],
+      ["U+E122", "音量・画面・タッチUI2", "Switch 音量・画面・タッチUI2"],
+      ["U+E123", "音量・画面・タッチUI3", "Switch 音量・画面・タッチUI3"],
+      ["U+E124", "音量・画面・タッチUI4", "Switch 音量・画面・タッチUI4"],
+      ["U+E125", "音量・画面・タッチUI5", "Switch 音量・画面・タッチUI5"],
+      ["U+E126", "音量・画面・タッチUI6", "Switch 音量・画面・タッチUI6"],
+      ["U+E127", "音量・画面・タッチUI7", "Switch 音量・画面・タッチUI7"],
+      ["U+E128", "音量・画面・タッチUI8", "Switch 音量・画面・タッチUI8"],
+      ["U+E129", "音量・画面・タッチUI9", "Switch 音量・画面・タッチUI9"],
+      ["U+E12A", "音量・画面・タッチUI10", "Switch 音量・画面・タッチUI10"],
+      ["U+E12B", "音量・画面・タッチUI11", "Switch 音量・画面・タッチUI11"],
+      ["U+E12C", "音量・画面・タッチUI12", "Switch 音量・画面・タッチUI12"],
+      ["U+E130", "通信・Wi-Fi・機内モード1", "Switch 通信・Wi-Fi・機内モード1"],
+      ["U+E131", "通信・Wi-Fi・機内モード2", "Switch 通信・Wi-Fi・機内モード2"],
+      ["U+E132", "通信・Wi-Fi・機内モード3", "Switch 通信・Wi-Fi・機内モード3"],
+      ["U+E133", "通信・Wi-Fi・機内モード4", "Switch 通信・Wi-Fi・機内モード4"],
+      ["U+E134", "通信・Wi-Fi・機内モード5", "Switch 通信・Wi-Fi・機内モード5"],
+      ["U+E135", "通信・Wi-Fi・機内モード6", "Switch 通信・Wi-Fi・機内モード6"],
+      ["U+E136", "通信・Wi-Fi・機内モード7", "Switch 通信・Wi-Fi・機内モード7"],
+      ["U+E137", "通信・Wi-Fi・機内モード8", "Switch 通信・Wi-Fi・機内モード8"],
+      ["U+E138", "通信・Wi-Fi・機内モード9", "Switch 通信・Wi-Fi・機内モード9"],
+      ["U+E139", "通信・Wi-Fi・機内モード10", "Switch 通信・Wi-Fi・機内モード10"],
+      ["U+E13A", "通信・Wi-Fi・機内モード11", "Switch 通信・Wi-Fi・機内モード11"],
+      ["U+E13B", "通信・Wi-Fi・機内モード12", "Switch 通信・Wi-Fi・機内モード12"],
+      ["U+E13C", "通信・Wi-Fi・機内モード13", "Switch 通信・Wi-Fi・機内モード13"],
+      ["U+E140", "amiibo・カード・その他UI1", "Switch amiibo・カード・その他UI1"],
+      ["U+E141", "amiibo・カード・その他UI2", "Switch amiibo・カード・その他UI2"],
+      ["U+E142", "amiibo・カード・その他UI3", "Switch amiibo・カード・その他UI3"],
+      ["U+E143", "amiibo・カード・その他UI4", "Switch amiibo・カード・その他UI4"],
+      ["U+E144", "amiibo・カード・その他UI5", "Switch amiibo・カード・その他UI5"],
+      ["U+E145", "amiibo・カード・その他UI6", "Switch amiibo・カード・その他UI6"],
+      ["U+E146", "amiibo・カード・その他UI7", "Switch amiibo・カード・その他UI7"],
+      ["U+E147", "amiibo・カード・その他UI8", "Switch amiibo・カード・その他UI8"],
+      ["U+E148", "amiibo・カード・その他UI9", "Switch amiibo・カード・その他UI9"],
+      ["U+E149", "amiibo・カード・その他UI10", "Switch amiibo・カード・その他UI10"],
+      ["U+E14A", "amiibo・カード・その他UI11", "Switch amiibo・カード・その他UI11"],
+      ["U+E14B", "amiibo・カード・その他UI12", "Switch amiibo・カード・その他UI12"],
+      ["U+E14C", "amiibo・カード・その他UI13", "Switch amiibo・カード・その他UI13"],
+      ["U+E14D", "amiibo・カード・その他UI14", "Switch amiibo・カード・その他UI14"],
+      ["U+E150", "その他システムUI記号", "Switch その他システムUI記号"]
+    ];
     buckets.mk7k = [
       ["U+611B", "愛", "マリカ7漢字 愛", true],
       ["U+4EE5", "以", "マリカ7漢字 以", true],
@@ -1315,7 +1448,7 @@
         const ch = codeToChar(code).repeat(n);
         const entity = codeToEntity(code).repeat(n);
         const codeText = Array(n).fill(code).join(" ");
-        if (cat === "mkwk" || cat === "mk7k") return `<button type="button" class="key" data-key="${esc(ch)}" data-search="${esc(`${code} ${alt} ${desc}`.toLowerCase())}" title="${code}">${esc(ch)}</button>`;
+        if (isKeyCat(cat)) return `<button type="button" class="key" data-key="${esc(ch)}" data-search="${esc(`${code} ${alt} ${desc}`.toLowerCase())}" title="${code}">${esc(ch)}</button>`;
         return `
           <article class="card" data-search="${esc(`${code} ${alt} ${desc}`.toLowerCase())}">
             <div class="preview${common ? " show" : ""}" aria-hidden="true">${common ? esc(ch) : ""}</div>
@@ -1331,10 +1464,10 @@
             </div>
           </article>`;
       }).join("");
-      if (cat === "mkwk" || cat === "mk7k") document.getElementById(`grid-${cat}`).classList.add("keys");
+      if (isKeyCat(cat)) document.getElementById(`grid-${cat}`).classList.add("keys");
     }
 
-    const CATS = ["ds", "wii", "wiiu", "n3ds", "mkw", "mkwk", "mk7k"];
+    const CATS = ["ds", "wii", "wiiu", "n3ds", "switch", "mkw", "mkwk", "mk7k"];
     const activeCats = new Set();
     let query = "";
     function applyFilters() {
@@ -1349,7 +1482,7 @@
         anyShown = true;
         let count = 0;
         // 漢字キー: 日本語を入れたら、空白なしで1文字ずつ検索し、打った順に並べる
-        const kanjiMode = (cat === "mkwk" || cat === "mk7k") && /[^\x00-\x7F]/.test(q);
+        const kanjiMode = isKeyCat(cat) && /[^\x00-\x7F]/.test(q);
         const order = new Map();
         if (kanjiMode) Array.from(q.replace(/[\s\u3000]/g, "")).forEach((c, i) => { if (!order.has(c)) order.set(c, order.size); });
         sec.querySelectorAll(".card, .key").forEach(card => {
