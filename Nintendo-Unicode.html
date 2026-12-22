@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>任天堂特殊記号一覧</title>
   <style>
     :root {
@@ -29,12 +29,15 @@
     }
 
     * { box-sizing: border-box; }
+    html { background: var(--bg); }
     /* 長押しの選択・コピーメニューを出さない（入力欄は除く） */
     body {
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
+      min-height: 100dvh;
+      padding-bottom: env(safe-area-inset-bottom);
     }
     input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
     body {
@@ -102,8 +105,8 @@
       font-weight: 600;
     }
 
-    main { padding: 24px 0 64px; }
-    section { margin-bottom: 34px; }
+    main { padding: 0 0 8px; }
+    section { margin: 20px 0 0; }
 
     .section-head {
       display: flex;
@@ -177,6 +180,21 @@
     }
     .key:hover, .key:active { border-color: var(--accent); background: var(--surface-2); }
 
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      opacity: 0;
+      transition: 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+
     .hint { text-align: center; color: var(--muted); padding: 48px 0; margin: 0; }
 
     .preview { display: none; }
@@ -198,27 +216,13 @@
     }
     .actions button:hover { border-color: var(--accent); }
 
-    .toast {
-      position: fixed;
-      right: 20px;
-      bottom: 20px;
-      background: var(--text);
-      color: var(--bg);
-      padding: 10px 16px;
-      border-radius: 10px;
-      font-weight: 600;
-      opacity: 0;
-      transition: 0.2s ease;
-      pointer-events: none;
-    }
-    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
   <header>
     <div class="container">
       <h1>任天堂特殊記号一覧</h1>
-      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全1106件）</p>
+      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全1219件）</p>
     </div>
   </header>
 
@@ -230,6 +234,7 @@
         <button class="tab" data-cat="wii">Wii用</button>
         <button class="tab" data-cat="wiiu">Wii U用</button>
         <button class="tab" data-cat="n3ds">3DS系</button>
+        <button class="tab" data-cat="mk7">マリカ7用</button>
         <button class="tab" data-cat="switch">Switch用特殊記号一覧</button>
         <button class="tab" data-cat="mkw">マリカWii</button>
         <button class="tab" data-cat="mkwk">マリカWii漢字一覧</button>
@@ -273,6 +278,10 @@
       <div class="section-head"><h2>ニンテンドー3DS系（特殊記号＋通常記号）</h2><span class="count" id="count-n3ds"></span></div>
       <div class="grid" id="grid-n3ds"></div>
     </section>
+    <section data-cat="mk7">
+      <div class="section-head"><h2>マリカ7用特殊記号</h2><span class="count" id="count-mk7"></span></div>
+      <div class="grid" id="grid-mk7"></div>
+    </section>
     <section data-cat="switch">
       <div class="section-head"><h2>Switch用特殊記号一覧（U+E0A0〜）</h2><span class="count" id="count-switch"></span></div>
       <div class="grid" id="grid-switch"></div>
@@ -290,6 +299,7 @@
       <div class="grid" id="grid-mk7k"></div>
     </section>
   </main>
+
 
   <div class="toast" id="toast"></div>
 
@@ -448,7 +458,7 @@
       ["U+0020","","空白7つ分（半角スペース×7）",7]
     ].map(([c, a, d, n]) => [c, a, d, true, n || 1]);
 
-    const buckets = { ds: [], wii: [], wiiu: [], n3ds: [], switch: [], mkw: [], mkwk: [], mk7k: [] };
+    const buckets = { ds: [], wii: [], wiiu: [], n3ds: [], mk7: [], switch: [], mkw: [], mkwk: [], mk7k: [] };
     for (const row of RAW_DATA) buckets[getCat(row[0])].push(row);
     const SYSTEM_3DS = [
       ["U+E000", "Aボタン", "Aボタン"],
@@ -592,6 +602,121 @@
       ["U+E097", "左上矢印", "Wii U 左上矢印"]
     ];
     buckets.wiiu = SYSTEM_WIIU;
+    buckets.mk7 = [
+      ["U+E000", "Aボタン", "マリカ7 Aボタン"],
+      ["U+E001", "Bボタン", "マリカ7 Bボタン"],
+      ["U+E002", "Xボタン", "マリカ7 Xボタン"],
+      ["U+E003", "Yボタン", "マリカ7 Yボタン"],
+      ["U+E004", "Lボタン", "マリカ7 Lボタン"],
+      ["U+E005", "Rボタン", "マリカ7 Rボタン"],
+      ["U+E006", "十字ボタン（全方向）", "マリカ7 十字ボタン（全方向）"],
+      ["U+E007", "時計アイコン", "マリカ7 時計アイコン"],
+      ["U+E008", "笑顔（スマイル）", "マリカ7 笑顔（スマイル）"],
+      ["U+E009", "怒り顔", "マリカ7 怒り顔"],
+      ["U+E00A", "悲しみ顔", "マリカ7 悲しみ顔"],
+      ["U+E00B", "無表情顔", "マリカ7 無表情顔"],
+      ["U+E00C", "太陽（晴れ）", "マリカ7 太陽（晴れ）"],
+      ["U+E00D", "雲（曇り）", "マリカ7 雲（曇り）"],
+      ["U+E00E", "傘（雨）", "マリカ7 傘（雨）"],
+      ["U+E00F", "雪だるま（雪）", "マリカ7 雪だるま（雪）"],
+      ["U+E010", "四角囲みの「！」", "マリカ7 四角囲みの「！」"],
+      ["U+E011", "四角囲みの「？」", "マリカ7 四角囲みの「？」"],
+      ["U+E012", "メール（封筒）", "マリカ7 メール（封筒）"],
+      ["U+E013", "携帯電話・スマホ", "マリカ7 携帯電話・スマホ"],
+      ["U+E014", "タッチスクリーン調整マーク（＋）", "マリカ7 タッチスクリーン調整マーク（＋）"],
+      ["U+E015", "スペード（♠）", "マリカ7 スペード（♠）"],
+      ["U+E016", "ダイヤ（♦）", "マリカ7 ダイヤ（♦）"],
+      ["U+E017", "ハート（♥）", "マリカ7 ハート（♥）"],
+      ["U+E018", "クラブ（♣）", "マリカ7 クラブ（♣）"],
+      ["U+E019", "右矢印（→）", "マリカ7 右矢印（→）"],
+      ["U+E01A", "左矢印（←）", "マリカ7 左矢印（←）"],
+      ["U+E01B", "上矢印（↑）", "マリカ7 上矢印（↑）"],
+      ["U+E01C", "下矢印（↓）", "マリカ7 下矢印（↓）"],
+      ["U+E01D", "二重丸（◎）", "マリカ7 二重丸（◎）"],
+      ["U+E01E", "カメラ", "マリカ7 カメラ"],
+      ["U+E020", "過去作ハードロゴ1（本体側ではロード1）", "マリカ7 過去作ハードロゴ1（本体側ではロード1）"],
+      ["U+E021", "過去作ハードロゴ2（本体側ではロード2）", "マリカ7 過去作ハードロゴ2（本体側ではロード2）"],
+      ["U+E022", "過去作ハードロゴ3（本体側ではロード3）", "マリカ7 過去作ハードロゴ3（本体側ではロード3）"],
+      ["U+E023", "過去作ハードロゴ4（本体側ではロード4）", "マリカ7 過去作ハードロゴ4（本体側ではロード4）"],
+      ["U+E024", "過去作ハードロゴ5（本体側ではロード5）", "マリカ7 過去作ハードロゴ5（本体側ではロード5）"],
+      ["U+E025", "過去作ハードロゴ6（本体側ではロード6）", "マリカ7 過去作ハードロゴ6（本体側ではロード6）"],
+      ["U+E026", "過去作ハードロゴ7（本体側ではロード7）", "マリカ7 過去作ハードロゴ7（本体側ではロード7）"],
+      ["U+E027", "過去作ハードロゴ8（本体側ではロード8）", "マリカ7 過去作ハードロゴ8（本体側ではロード8）"],
+      ["U+E028", "バツ印（✕）", "マリカ7 バツ印（✕）"],
+      ["U+E029", "チャットルーム A", "マリカ7 チャットルーム A"],
+      ["U+E02A", "チャットルーム B", "マリカ7 チャットルーム B"],
+      ["U+E02B", "チャットルーム C", "マリカ7 チャットルーム C"],
+      ["U+E02C", "チャットルーム D", "マリカ7 チャットルーム D"],
+      ["U+E02D", "オートモード（A）", "マリカ7 オートモード（A）"],
+      ["U+E02E", "マニュアルモード（M）", "マリカ7 マニュアルモード（M）"],
+      ["U+E030", "ピクトチャットロゴ「P」", "マリカ7 ピクトチャットロゴ「P」"],
+      ["U+E031", "ピクトチャットロゴ「I」", "マリカ7 ピクトチャットロゴ「I」"],
+      ["U+E032", "ピクトチャットロゴ「C」", "マリカ7 ピクトチャットロゴ「C」"],
+      ["U+E033", "ピクトチャットロゴ「T」", "マリカ7 ピクトチャットロゴ「T」"],
+      ["U+E034", "ピクトチャットロゴ「H」", "マリカ7 ピクトチャットロゴ「H」"],
+      ["U+E035", "ピクトチャットロゴ「A」", "マリカ7 ピクトチャットロゴ「A」"],
+      ["U+E03E", "四角囲みのバツ印（細）", "マリカ7 四角囲みのバツ印（細）"],
+      ["U+E03F", "四角囲みのバツ印（太）", "マリカ7 四角囲みのバツ印（太）"],
+      ["U+E040", "電源ボタン（Power）", "マリカ7 電源ボタン（Power）"],
+      ["U+E041", "十字ボタン（Wii仕様）", "マリカ7 十字ボタン（Wii仕様）"],
+      ["U+E042", "Wii Aボタン", "マリカ7 Wii Aボタン"],
+      ["U+E043", "Wii Bボタン", "マリカ7 Wii Bボタン"],
+      ["U+E044", "HOMEボタン（家マーク）", "マリカ7 HOMEボタン（家マーク）"],
+      ["U+E045", "＋ボタン", "マリカ7 ＋ボタン"],
+      ["U+E046", "－ボタン", "マリカ7 －ボタン"],
+      ["U+E047", "1ボタン", "マリカ7 1ボタン"],
+      ["U+E048", "2ボタン", "マリカ7 2ボタン"],
+      ["U+E049", "ヌンチャク スティック", "マリカ7 ヌンチャク スティック"],
+      ["U+E04A", "ヌンチャク Cボタン", "マリカ7 ヌンチャク Cボタン"],
+      ["U+E04B", "ヌンチャク Zボタン", "マリカ7 ヌンチャク Zボタン"],
+      ["U+E04C", "クラシック aボタン", "マリカ7 クラシック aボタン"],
+      ["U+E04D", "クラシック bボタン", "マリカ7 クラシック bボタン"],
+      ["U+E04E", "クラシック xボタン", "マリカ7 クラシック xボタン"],
+      ["U+E04F", "クラシック yボタン", "マリカ7 クラシック yボタン"],
+      ["U+E050", "左スティック（Lスティック）", "マリカ7 左スティック（Lスティック）"],
+      ["U+E051", "右スティック（Rスティック）", "マリカ7 右スティック（Rスティック）"],
+      ["U+E052", "クラシック Lボタン", "マリカ7 クラシック Lボタン"],
+      ["U+E053", "クラシック Rボタン", "マリカ7 クラシック Rボタン"],
+      ["U+E054", "ZLボタン", "マリカ7 ZLボタン"],
+      ["U+E055", "ZRボタン", "マリカ7 ZRボタン"],
+      ["U+E056", "改行（Enter）マーク", "マリカ7 改行（Enter）マーク"],
+      ["U+E057", "スペース記号", "マリカ7 スペース記号"],
+      ["U+E058", "指差しポインター", "マリカ7 指差しポインター"],
+      ["U+E059", "1Pポインター", "マリカ7 1Pポインター"],
+      ["U+E05A", "2Pポインター", "マリカ7 2Pポインター"],
+      ["U+E05B", "3Pポインター", "マリカ7 3Pポインター"],
+      ["U+E05C", "4Pポインター", "マリカ7 4Pポインター"],
+      ["U+E05D", "つかむポインター", "マリカ7 つかむポインター"],
+      ["U+E05E", "1Pつかむポインター", "マリカ7 1Pつかむポインター"],
+      ["U+E05F", "2Pつかむポインター", "マリカ7 2Pつかむポインター"],
+      ["U+E060", "3Pつかむポインター", "マリカ7 3Pつかむポインター"],
+      ["U+E061", "4Pつかむポインター", "マリカ7 4Pつかむポインター"],
+      ["U+E062", "スクロールポインター", "マリカ7 スクロールポインター"],
+      ["U+E063", "1Pスクロールポインター", "マリカ7 1Pスクロールポインター"],
+      ["U+E064", "2Pスクロールポインター", "マリカ7 2Pスクロールポインター"],
+      ["U+E065", "3Pスクロールポインター", "マリカ7 3Pスクロールポインター"],
+      ["U+E066", "4Pスクロールポインター", "マリカ7 4Pスクロールポインター"],
+      ["U+E067", "Wiiロゴ", "マリカ7 Wiiロゴ"],
+      ["U+E068", "上付き「er」", "マリカ7 上付き「er」"],
+      ["U+E069", "上付き「re」", "マリカ7 上付き「re」"],
+      ["U+E06A", "上付き「e」", "マリカ7 上付き「e」"],
+      ["U+E06B", "四角囲みの「？」（Wii仕様）", "マリカ7 四角囲みの「？」（Wii仕様）"],
+      ["U+E070", "3DS 閉じるアイコン（白抜き）", "マリカ7 3DS 閉じるアイコン（白抜き）"],
+      ["U+E071", "3DS 閉じるアイコン（黒塗り）", "マリカ7 3DS 閉じるアイコン（黒塗り）"],
+      ["U+E072", "3DS 戻るアイコン（⮌）", "マリカ7 3DS 戻るアイコン（⮌）"],
+      ["U+E073", "3DS HOMEボタン", "マリカ7 3DS HOMEボタン"],
+      ["U+E074", "3DS 歩数（足跡）アイコン", "マリカ7 3DS 歩数（足跡）アイコン"],
+      ["U+E075", "3DS ゲームコインアイコン", "マリカ7 3DS ゲームコインアイコン"],
+      ["U+E076", "3DS ビデオカメラアイコン", "マリカ7 3DS ビデオカメラアイコン"],
+      ["U+E077", "3DS スライドパッド", "マリカ7 3DS スライドパッド"],
+      ["U+E078", "3DS 電源ボタン（POWER）", "マリカ7 3DS 電源ボタン（POWER）"],
+      ["U+E079", "3DS 十字ボタン（上）", "マリカ7 3DS 十字ボタン（上）"],
+      ["U+E07A", "3DS 十字ボタン（下）", "マリカ7 3DS 十字ボタン（下）"],
+      ["U+E07B", "3DS 十字ボタン（左）", "マリカ7 3DS 十字ボタン（左）"],
+      ["U+E07C", "3DS 十字ボタン（右）", "マリカ7 3DS 十字ボタン（右）"],
+      ["U+E07D", "3DS 十字ボタン（上下）", "マリカ7 3DS 十字ボタン（上下）"],
+      ["U+E07E", "3DS 十字ボタン（左右）", "マリカ7 3DS 十字ボタン（左右）"]
+    ];
     buckets.switch = [
       ["U+E0A0", "Aボタン", "Switch Aボタン"],
       ["U+E0A1", "Bボタン", "Switch Bボタン"],
@@ -1467,7 +1592,7 @@
       if (isKeyCat(cat)) document.getElementById(`grid-${cat}`).classList.add("keys");
     }
 
-    const CATS = ["ds", "wii", "wiiu", "n3ds", "switch", "mkw", "mkwk", "mk7k"];
+    const CATS = ["ds", "wii", "wiiu", "n3ds", "mk7", "switch", "mkw", "mkwk", "mk7k"];
     const activeCats = new Set();
     let query = "";
     function applyFilters() {
@@ -1603,12 +1728,8 @@
       if (!btn) return;
       const text = btn.dataset.copy;
       const ok = await copyText(text);
-      const toast = document.getElementById("toast");
       const shown = text.trim() ? text : `（空白 ${[...text].length}文字）`;
-      toast.textContent = ok ? `コピー: ${shown}` : "コピーに失敗しました";
-      toast.classList.add("show");
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => toast.classList.remove("show"), 1500);
+      showToast(ok ? `コピー: ${shown}` : "コピーに失敗しました");
     });
 
     // スマホのキーボード表示中でも、入力欄のバーが画面の一番上に残るようにする
