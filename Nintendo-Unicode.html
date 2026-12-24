@@ -2,7 +2,10 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1219" media="(prefers-color-scheme: dark)" />
   <title>任天堂特殊記号一覧</title>
   <style>
     :root {
@@ -28,6 +31,7 @@
       }
     }
 
+    :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
     html { background: var(--bg); }
     /* 長押しの選択・コピーメニューを出さない（入力欄は除く） */
@@ -36,8 +40,6 @@
       user-select: none;
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
-      min-height: 100dvh;
-      padding-bottom: env(safe-area-inset-bottom);
     }
     input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
     body {
@@ -105,7 +107,8 @@
       font-weight: 600;
     }
 
-    main { padding: 0 0 50px; }
+    /* .container の padding より強くして、一覧の下の余白を確実に効かせる */
+    main.container { padding-bottom: 0; }
     section { margin: 20px 0 0; }
 
     .section-head {
@@ -222,7 +225,7 @@
   <header>
     <div class="container">
       <h1>任天堂特殊記号一覧</h1>
-      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全1444件）</p>
+      <p class="subtitle">DS / DSi / 3DS / Wii / Wii U 系の私用領域システム文字リファレンス（全1429件）</p>
     </div>
   </header>
 
@@ -298,8 +301,8 @@
       <div class="section-head"><h2>マリカ7漢字一覧</h2><span class="count" id="count-mk7k"></span></div>
       <div class="grid" id="grid-mk7k"></div>
     </section>
+    <br>
   </main>
-  <br>
 
 
   <div class="toast" id="toast"></div>
@@ -926,21 +929,6 @@
       ["U+252C", "上T字罫線", "上T字罫線", true],
       ["U+2534", "下T字罫線", "下T字罫線", true],
       ["U+253C", "十字罫線", "十字罫線", true],
-      ["U+3322", "センチ", "センチ", true],
-      ["U+3323", "セント", "セント", true],
-      ["U+3326", "ドル", "ドル", true],
-      ["U+3327", "トン", "トン", true],
-      ["U+332B", "パーセント", "パーセント", true],
-      ["U+3336", "ヘクタール", "ヘクタール", true],
-      ["U+333B", "ページ", "ページ", true],
-      ["U+3349", "ミリ", "ミリ", true],
-      ["U+334A", "ミリバール", "ミリバール", true],
-      ["U+3351", "リットル", "リットル", true],
-      ["U+3357", "ワット", "ワット", true],
-      ["U+337B", "平成", "平成", true],
-      ["U+337C", "昭和", "昭和", true],
-      ["U+337D", "大正", "大正", true],
-      ["U+337E", "明治", "明治", true],
       ["U+0040","アットマーク","アットマーク",true]
     ];
     buckets.switch = [
@@ -1957,14 +1945,6 @@
       const shown = text.trim() ? text : `（空白 ${[...text].length}文字）`;
       showToast(ok ? `コピー: ${shown}` : "コピーに失敗しました");
     });
-
-    // スマホのキーボード表示中でも、入力欄のバーが画面の一番上に残るようにする
-    if (window.visualViewport) {
-      const vv = window.visualViewport, bar = document.getElementById("stickyTop");
-      const follow = () => { bar.style.transform = vv.offsetTop > 0 ? `translateY(${vv.offsetTop}px)` : ""; };
-      vv.addEventListener("resize", follow);
-      vv.addEventListener("scroll", follow);
-    }
 
     document.addEventListener("contextmenu", e => { if (!e.target.closest("input")) e.preventDefault(); });
 
