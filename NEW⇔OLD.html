@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>妖怪ウォッチバスターズチートコード変換器</title>
+<meta name="claude:search" content="3DS版妖怪ウォッチバスターズのチートコードをOLD 3DS用とNEW 3DS用の間で相互変換するツール。コードを貼り付けるとアドレスを書き換える。アドレスの差は必要に応じて変更できる。チートコード変換器。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f5f3ee;--card:#fff;--fg:#201d2b;--sub:#66627a;--line:#d8d4e3;--ac:#5b3fd1;--on:#fff;--warn:#9a5b00}
+@media (prefers-color-scheme:dark){:root{--bg:#16141f;--card:#201e2d;--fg:#eeecf6;--sub:#a5a1bb;--line:#3a3650;--ac:#9c85ff;--on:#16141f;--warn:#ffc266}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+p{margin:4px 0;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;align-items:center}
+button,.file{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button[aria-pressed=true],button.main{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:700}
+.io{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px}
+label.t{display:block;font-weight:700;margin-bottom:4px}
+textarea{width:100%;height:360px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:14px/1.5 ui-monospace,Consolas,monospace;resize:none}
+select,input[type=text]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
+input[type=text]{width:9.5em;font-family:ui-monospace,Consolas,monospace}
+#status{min-height:1.7em;color:var(--fg)}
+#warns{color:var(--warn);padding-left:18px}
+details{margin-top:16px;color:var(--sub)}
+code{font-family:ui-monospace,Consolas,monospace}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>妖怪ウォッチバスターズチートコード変換器</h1>
+<p>OLD 3DS用とNEW 3DS用のチートコードを相互変換します。貼り付けると自動で変換されます。</p>
+
+<div class="row">
+  <button id="o2n" aria-pressed="true">OLD → NEW</button>
+  <button id="n2o" aria-pressed="false">NEW → OLD</button>
+</div>
+
+<div class="io">
+  <div><label class="t" for="in" id="inLabel">OLD用コード（入力）</label>
+    <textarea id="in" spellcheck="false" placeholder="[コード名]&#10;D3000000 00000000&#10;087D84FC FFFFFFFF&#10;D2000000 00000000"></textarea></div>
+  <div><label class="t" for="out" id="outLabel">NEW用コード（結果）</label>
+    <textarea id="out" spellcheck="false" readonly></textarea></div>
+</div>
+
+<div class="row">
+  <button class="main" id="copy">結果をコピー</button>
+  <label class="file">txtを読み込む <input type="file" id="file" accept=".txt,text/plain" hidden></label>
+  <button id="save" hidden>txtで保存</button>
+  <button id="swap">結果を入力に移して逆変換</button>
+  <button id="sample">サンプル</button>
+  <button id="clear">消去</button>
+</div>
+<div id="status" role="status"></div>
+<ul id="warns"></ul>
+
+<details>
+<summary>うまく動かないとき（差の変更・任意）</summary>
+<div class="row"><label>差（NEW−OLD） <input type="text" id="delta" maxlength="9" value="03C00000"></label></div>
+</details>
+
+<details>
+<summary>変換ルールと注意</summary>
+<p>OLDの <code>08000000〜0BFFFFFF</code> のアドレスに差を足すとNEW用、引くとOLD用になります。書き換えるのはアドレスだけで、コードタイプ、値、IDは残します。</p>
+<p>初期値の <code>03C00000</code> は妖怪ウォッチバスターズの公開コード例から割り出した非公式の値です。使う前にセーブデータのバックアップを取ってください。</p>
+</details>
+</main>
+
+<script>
+const BUSTERS = { delta: 0x03C00000, lo: 0x08000000, hi: 0x0BFFFFFF };
+const hex8 = n => n.toString(16).toUpperCase().padStart(8, '0');
+
+function convert(text, dir, cfg = BUSTERS) {
+  const oldR = [cfg.lo, cfg.hi + 1], newR = [cfg.lo + cfg.delta, cfg.hi + 1 + cfg.delta];
+  const [lo, hi] = dir === 'o2n' ? oldR : newR, other = dir === 'o2n' ? newR : oldR;
+  const sign = dir === 'o2n' ? 1 : -1;
+  let changed = 0, codes = 0, skip = 0, suspicious = 0;
+  const warns = [], out = [];
+  const shift = n => (n >= lo && n < hi) ? (changed++, n + sign * cfg.delta) : n;
+
+  function pair(a, b, lineNo) {
+    codes++;
+    // パッチコードのデータ行は触らない
+    if (skip > 0) { skip--; return a + ' ' + b; }
+    if (!/^[0-9A-F]{8}$/.test(a)) {
+      warns.push(lineNo + '行目: アドレス部分に16進数以外があるため変換していません');
+      return a + ' ' + b;
+    }
+    const n = parseInt(a, 16), type = n >>> 28, addr = n & 0x0FFFFFFF;
+    const value = /^[0-9A-F]{8}$/.test(b) ? parseInt(b, 16) : null;
+    const moved = () => {
+      const before = changed, x = shift(addr);
+      if (x >= 0 && x <= 0x0FFFFFFF) return hex8(type * 0x10000000 + x);
+      changed = before;
+      warns.push(lineNo + '行目: 変換後のアドレスが大きすぎるため変換していません');
+      return a;
+    };
+    // アドレスが別機種側の範囲にしかない場合は向きの間違いを疑う
+    const check = x => { if (!(x >= lo && x < hi) && x >= other[0] && x < other[1]) suspicious++; };
+
+    if (type <= 0xB) { check(addr); return moved() + ' ' + b; }
+    if (type === 0xE) {
+      if (value !== null) skip = Math.ceil(value / 8);
+      check(addr); return moved() + ' ' + b;
+    }
+    if (type === 0xD) {
+      const sub = a.slice(0, 2);
+      // D3: オフセット指定 / D6〜DB: 読み書き先アドレス
+      if ((sub === 'D3' || /^D[6-9AB]$/.test(sub)) && value !== null) {
+        check(value); return a + ' ' + hex8(shift(value));
+      }
+      return a + ' ' + b;
+    }
+    if (type === 0xF) {
+      if (a.startsWith('F0F') && value !== null) { skip = Math.ceil(value / 8); return a + ' ' + b; }
+      if (/^F[0-9]000000$|^F000000[0-9A-F]$/.test(a)) return a + ' ' + b;
+      return moved() + ' ' + b;
+    }
+    return a + ' ' + b; // C: ループ
+  }
+
+  text.split(/\r\n|\r|\n/).forEach((line, i) => {
+    const t = line.trim().toUpperCase();
+    const compact = t.replace(/[\s\u3000]+/g, '');
+    // 8桁+8桁の組だけでできた行をコードとして扱う（XXXX等の伏せ字も可）
+    if (/^([0-9A-FXY]{16})+$/.test(compact) && /[0-9]/.test(compact)) {
+      compact.match(/.{16}/g).forEach(p => out.push(pair(p.slice(0, 8), p.slice(8), i + 1)));
+    } else {
+      if (/^\[.*\]$/.test(t)) skip = 0;
+      else if (/^[0-9A-F]{6,}[\s\u3000]+[0-9A-F]+$/.test(t))
+        warns.push((i + 1) + '行目: 桁数が8桁+8桁ではないため変換していません');
+      out.push(line);
+    }
+  });
+  if (suspicious) warns.unshift((dir === 'o2n' ? 'NEW' : 'OLD') + '用らしいアドレスが' + suspicious + '個あります。変換の向きを確認してください');
+  return { text: out.join('\n'), changed, codes, warns };
+}
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  let dir = 'o2n';
+  const HEX = /^[0-9A-Fa-f]{1,8}$/;
+  const FIELDS = ['delta'];
+  function config() {
+    const d = $('delta').value.trim();
+    return HEX.test(d.replace(/^-/, '')) ? { ...BUSTERS, delta: parseInt(d, 16) } : null;
+  }
+  function run() {
+    const cfg = config();
+    if (!cfg) {
+      $('out').value = '';
+      $('warns').replaceChildren();
+      $('status').textContent = '差を16進数で入力してください';
+      return;
+    }
+    const r = convert($('in').value, dir, cfg);
+    $('out').value = r.text;
+    $('status').textContent = !$('in').value.trim() ? '' :
+      !r.codes ? 'コードが見つかりません' :
+      r.codes + '行中、' + r.changed + '個のアドレスを変換しました' + (r.changed ? '' : '（共通コードか、向きが逆の可能性があります）');
+    $('warns').replaceChildren(...r.warns.map(w => Object.assign(document.createElement('li'), { textContent: w })));
+  }
+  function setDir(d) {
+    dir = d;
+    $('o2n').setAttribute('aria-pressed', d === 'o2n');
+    $('n2o').setAttribute('aria-pressed', d === 'n2o');
+    $('inLabel').textContent = (d === 'o2n' ? 'OLD' : 'NEW') + '用コード（入力）';
+    $('outLabel').textContent = (d === 'o2n' ? 'NEW' : 'OLD') + '用コード（結果）';
+    run();
+  }
+  $('o2n').onclick = () => setDir('o2n');
+  $('n2o').onclick = () => setDir('n2o');
+  $('in').oninput = run;
+  $('delta').oninput = run;
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('out').value); $('status').textContent = 'コピーしました'; }
+    catch { $('out').select(); $('status').textContent = '選択しました。手動でコピーしてください'; }
+  };
+  $('file').onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const buf = await f.arrayBuffer();
+    let s;
+    try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+    catch { s = new TextDecoder('shift_jis').decode(buf); }
+    $('in').value = s; e.target.value = ''; run();
+  };
+  // 保存はHTMLを直接開いたときだけ（埋め込み表示では使えないため）
+  if (window.top === window) $('save').hidden = false;
+  $('save').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([$('out').value.replace(/\n/g, '\r\n')], { type: 'text/plain' }));
+    a.download = dir === 'o2n' ? 'new3ds_codes.txt' : 'old3ds_codes.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('swap').onclick = () => { $('in').value = $('out').value; setDir(dir === 'o2n' ? 'n2o' : 'o2n'); };
+  $('sample').onclick = () => {
+    $('in').value = '[持ち物から出す アイテム1]\nDD000000 00000008\nD9000000 08ABA818\nD6000000 087BC0D8\nD2000000 00000000\nD3000000 00000000\nD9000000 087BC0D8\nD6000000 087D84FC\nD2000000 00000000';
+    $('delta').value = '03C00000';
+    setDir('o2n');
+  };
+  $('clear').onclick = () => { $('in').value = ''; run(); };
+  // 更新時に入力を保持
+  window.claude?.hot?.snapshot(() => ({ v: $('in').value, dir, f: FIELDS.map(id => $(id).value) }));
+  const start = d => { if (d?.v) $('in').value = d.v; d?.f?.forEach((v, i) => $(FIELDS[i]).value = v); setDir(d?.dir || 'o2n'); };
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
