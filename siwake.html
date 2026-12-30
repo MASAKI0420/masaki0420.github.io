@@ -2,17 +2,29 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>赤青仕分けゲーム</title>
 <meta name="claude:search" content="赤い玉を左、青い玉を右に仕分ける反射神経ゲーム。10秒・30秒・60秒から選び、タップ、スワイプ、矢印キーで遊ぶ。コンボと自己ベストつき。玉の仕分け、カラーソート。">
 <style>
-:root{--bg:#f4f5f8;--panel:#fff;--text:#1d2130;--sub:#6b7185;--line:#dfe2ea;--red:#e5383b;--blue:#2563eb}
-@media (prefers-color-scheme:dark){:root{--bg:#12141c;--panel:#1c1f2b;--text:#eef0f6;--sub:#9aa0b4;--line:#30344444}}
+:root{color-scheme:dark;--bg:#12141c;--panel:#1c1f2b;--text:#eef0f6;--sub:#9aa0b4;--line:#30344444;--red:#e5383b;--blue:#2563eb}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text);height:100vh;height:100dvh;display:flex;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none}
-main{width:100%;max-width:480px;display:flex;flex-direction:column;padding:12px;gap:10px}
+main{position:absolute;left:50%;top:50%;width:411px;height:800px;display:flex;flex-direction:column;gap:10px;padding:12px;transform:translate(-50%,-50%) scale(var(--k,1))}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 [hidden]{display:none!important}
+html.inv{filter:invert(1);background:var(--bg)}
+html.inv .ball{color:transparent}
+html.inv .lb{display:none}
+html.inv .bin{filter:invert(1)}
+html.inv .bin:active{filter:invert(1) brightness(.8)}
+html,body{touch-action:pan-y;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;width:100%}
+main,#stage{overflow:hidden}
+#home,#result{justify-content:safe center;overflow-y:auto;gap:12px}
+#home>*,#result>*{flex-shrink:0}
+#post{display:block;width:100%;background:#000;color:#fff;text-decoration:none}
+#game{padding-bottom:186px}
+#quit{position:fixed;left:50%;transform:translateX(-50%);bottom:13px;height:28px;line-height:28px;font-size:13px;padding:0 20px;white-space:nowrap}
 #game,#game *{touch-action:none!important;-webkit-touch-callout:none}
 .screen{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;min-height:0}
 h1{font-size:28px}
@@ -31,18 +43,16 @@ p{color:var(--sub);line-height:1.7;font-size:14px}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--text);transform-origin:left}
 #stage{flex:1;position:relative;min-height:0;touch-action:none}
-#queue{position:absolute;inset:0}
+#queue{position:absolute;inset:0;pointer-events:none}
 .ball{position:absolute;left:50%;border-radius:50%;width:var(--s);height:var(--s);margin-left:calc(var(--s) / -2);display:grid;place-items:center;color:#fff;font-weight:800;font-size:calc(var(--s) * .42);box-shadow:inset -6px -8px 14px #0004,inset 5px 6px 10px #fff4;transition:bottom .08s,width .08s,height .08s}
 .r{background:var(--red)}.b{background:var(--blue)}
 .fly{transition:transform .22s ease-in,opacity .22s;opacity:0}
 #msg{position:absolute;top:8px;width:100%;text-align:center;font-weight:800;font-size:18px;pointer-events:none}
 #count{position:absolute;inset:0;display:grid;place-items:center;font-size:96px;font-weight:900;background:var(--bg)}
-.bins{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.bin{border:0;border-radius:18px;color:#fff;height:clamp(96px,22vh,160px);font-size:24px;font-weight:800;touch-action:none}
+.bins{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:456px;bottom:45px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bin{border:0;border-radius:18px;color:#fff;height:150px;font-size:24px;font-weight:800;touch-action:none}
 .bin small{display:block;font-size:12px;font-weight:400;opacity:.85}
 .bin:active{filter:brightness(1.2)}
-.shake{animation:shake .3s}
-@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 #score{font-size:72px;font-weight:900;line-height:1}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
 dl div{background:var(--panel);border-radius:12px;padding:10px}
@@ -57,7 +67,7 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
     <p>赤の玉は左、青の玉は右へ。<br>スマホは画面の左半分・右半分をタッチ。<br>PCはボタンか矢印キー（← →）。<br>ミスすると −1点 ＆ 一瞬だけ操作できません。</p>
     <div class="modes" id="modes"></div>
     <button class="btn primary" id="start">スタート</button>
-    <button class="link" id="mute"></button>
+    <div style="display:flex;justify-content:center;gap:16px"><button class="link" id="mute"></button><button class="link" id="invert"></button></div>
   </section>
 
   <section class="screen" id="game" hidden style="align-items:stretch;justify-content:flex-start;gap:10px">
@@ -69,8 +79,8 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
     <div class="bar"><i id="fill"></i></div>
     <div id="stage"><div id="queue"></div><div id="msg" aria-live="polite"></div><div id="count"></div></div>
     <div class="bins">
-      <button class="bin r" data-c="r">← 赤<small>A キー</small></button>
-      <button class="bin b" data-c="b">青 →<small>D キー</small></button>
+      <button class="bin r" data-c="r">←<span class="lb"> 赤</span><small>A キー</small></button>
+      <button class="bin b" data-c="b"><span class="lb">青 </span>→<small>D キー</small></button>
     </div>
     <button class="link" id="quit">やめる</button>
   </section>
@@ -88,13 +98,14 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
       <div><dt>ランク</dt><dd id="rank"></dd></div>
     </dl>
     <button class="btn primary" id="again">もう一度</button>
+    <a class="btn" id="post" target="_blank" rel="noopener">𝕏にポスト</a>
     <button class="btn" id="back" style="width:100%">時間を選ぶ</button>
   </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const MODES = [10, 30, 60];
-let dur = 30, mute = false, best = {};
+let dur = 30, mute = false, inv = false, best = {};
 let state = 'home', queue = [], s, endAt, lockUntil = 0, raf, countTimer, ac;
 
 try { best = JSON.parse(localStorage.getItem('ballsort-best')) || {}; } catch (e) {}
@@ -114,6 +125,8 @@ function renderHome() {
     $('modes').append(b);
   }
   $('mute').textContent = mute ? '効果音: OFF' : '効果音: ON';
+  $('invert').textContent = inv ? '色反転: ON' : '色反転: OFF';
+  document.documentElement.classList.toggle('inv', inv);
 }
 
 function beep(freq, len = .07, type = 'sine') {
@@ -212,9 +225,6 @@ function sort(c) {
     lockUntil = now + 400;
     $('msg').textContent = 'ミス！';
     $('msg').style.color = 'var(--red)';
-    $('stage').classList.remove('shake');
-    void $('stage').offsetWidth;
-    $('stage').classList.add('shake');
     beep(130, .25, 'square');
     hud();
     return;
@@ -259,10 +269,13 @@ function finish() {
   $('max').textContent = s.max;
   $('speed').textContent = speed.toFixed(2);
   $('rank').textContent = power >= 4 ? 'S' : power >= 3 ? 'A' : power >= 2 ? 'B' : power >= 1 ? 'C' : 'D';
+  const text = `${dur}秒で${s.ok}回仕分けました。\n#ひのかぜゲームズ #赤青仕分け\nmasaki0420.github.io/siwake.html`;
+  $('post').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text.trim());
   beep(880, .4, 'triangle');
   // 連打の勢いで結果画面のボタンを押さないようにする
   $('again').disabled = $('back').disabled = true;
-  setTimeout(() => { $('again').disabled = $('back').disabled = false; }, 800);
+  $('post').style.pointerEvents = 'none';
+  setTimeout(() => { $('again').disabled = $('back').disabled = false; $('post').style.pointerEvents = ''; }, 800);
   show('result');
   document.activeElement?.blur();
 }
@@ -278,6 +291,7 @@ function goHome() {
 $('start').onclick = $('again').onclick = start;
 $('back').onclick = $('quit').onclick = goHome;
 $('mute').onclick = () => { mute = !mute; renderHome(); };
+$('invert').onclick = () => { inv = !inv; renderHome(); };
 
 for (const b of document.querySelectorAll('.bin')) {
   b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sort(b.dataset.c); });
@@ -312,12 +326,19 @@ $('stage').addEventListener('pointermove', e => {
   sx = null;
 });
 $('stage').addEventListener('pointerup', () => sx = null);
-addEventListener('resize', () => { if (!$('game').hidden) layout(); });
+// どの端末でも 411×800 の同じ配置のまま、画面に合わせて拡大縮小する
+function fit() {
+  const k = Math.min(document.body.clientWidth / 411, document.body.clientHeight / 800);
+  document.querySelector('main').style.setProperty('--k', k);
+}
+addEventListener('resize', fit);
+fit();
 
-window.claude?.hot?.snapshot(() => ({ dur, mute }));
+window.claude?.hot?.snapshot(() => ({ dur, mute, inv }));
 function boot(d) {
   if (MODES.includes(d.dur)) dur = d.dur;
   mute = !!d.mute;
+  inv = !!d.inv;
   renderHome();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
