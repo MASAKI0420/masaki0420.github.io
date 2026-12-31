@@ -44,7 +44,7 @@ p{color:var(--sub);line-height:1.7;font-size:14px}
 .bar i{display:block;height:100%;background:var(--text);transform-origin:left}
 #stage{flex:1;position:relative;min-height:0;touch-action:none}
 #queue{position:absolute;inset:0;pointer-events:none}
-.ball{position:absolute;left:50%;border-radius:50%;width:var(--s);height:var(--s);margin-left:calc(var(--s) / -2);display:grid;place-items:center;color:#fff;font-weight:800;font-size:calc(var(--s) * .42);box-shadow:inset -6px -8px 14px #0004,inset 5px 6px 10px #fff4;transition:bottom .08s,width .08s,height .08s}
+.ball{position:absolute;left:50%;border-radius:50%;width:var(--s);height:var(--s);margin-left:calc(var(--s) / -2);display:grid;place-items:center;color:#fff;font-weight:800;font-size:calc(var(--s) * .42);box-shadow:inset -6px -8px 14px #0004,inset 5px 6px 10px #fff4;bottom:0;transform-origin:50% 100%;transition:transform .08s ease-out;will-change:transform}
 .kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
 #tap{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:44px;font-weight:900;box-shadow:inset -10px -14px 24px #0004,inset 8px 10px 18px #fff4}
 #tap.on{filter:brightness(1.25)}
@@ -71,7 +71,7 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
     <p id="help">赤の玉は左、青の玉は右へ。<br>スマホは画面の左半分・右半分をタッチ。<br>PCはボタンか矢印キー（← →）。<br>ミスすると一瞬だけ操作できません。</p>
     <div class="modes" id="modes"></div>
     <button class="btn primary" id="start">スタート</button>
-    <div style="display:flex;justify-content:center;gap:16px"><button class="link" id="mute"></button><button class="link" id="invert"></button></div>
+    <div style="display:flex;justify-content:center;gap:16px"><button class="link" id="mute"></button><button class="link" id="invert"></button><button class="link" id="recbtn"></button></div>
   </section>
 
   <section class="screen" id="game" hidden style="align-items:stretch;justify-content:flex-start;gap:10px">
@@ -102,6 +102,7 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
       <div><dt>ランク</dt><dd id="rank"></dd></div>
     </dl>
     <button class="btn primary" id="again">もう一度</button>
+    <button class="btn" id="save" style="width:100%" hidden></button>
     <a class="btn" id="post" target="_blank" rel="noopener">𝕏にポスト</a>
     <button class="btn" id="back" style="width:100%">時間を選ぶ</button>
   </section>
@@ -137,6 +138,8 @@ function renderHome() {
   $('mute').textContent = mute ? '効果音: OFF' : '効果音: ON';
   $('invert').textContent = inv ? '色反転: ON' : '色反転: OFF';
   document.documentElement.classList.toggle('inv', inv);
+  $('recbtn').textContent = recOn ? '録画: ON' : '録画: OFF';
+  $('recbtn').hidden = !REC_OK;
 }
 
 function beep(freq, len = .07, type = 'sine') {
@@ -150,9 +153,214 @@ function beep(freq, len = .07, type = 'sine') {
     g.gain.setValueAtTime(.12, ac.currentTime);
     g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len);
     o.connect(g).connect(ac.destination);
+    if (recDest) g.connect(recDest);
     o.start();
     o.stop(ac.currentTime + len);
   } catch (e) {}
+}
+
+// ---- プレイ動画の録画（ゲーム画面を canvas に描き写して録る） ----
+const REC_OK = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
+const REC_TYPE = REC_OK && ['video/mp4;codecs=avc1.64002A,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
+  .find(t => MediaRecorder.isTypeSupported(t)) || '';
+const pressed = {}; // 押したボタンを光らせる時間
+let recOn = true, recDest = null, recorder = null, recRaf, recTimer, video = null;
+const cv = document.createElement('canvas');
+cv.width = 720; cv.height = 1400;
+const cx = cv.getContext('2d', { alpha: false });
+const geo = new Map(); // 動かない部品の位置
+let nextDraw = 0; // 次に描く時刻
+
+// 色反転モードでは、下のボタン以外の色を反転して描く
+const col = hex => inv ? '#' + (0xffffff ^ parseInt(hex.slice(1), 16)).toString(16).padStart(6, '0') : hex;
+
+// 画面と同じ影の付いた玉を一度だけ作って使い回す
+const sprites = new Map();
+function ball(base, size, shades) {
+  const key = [base, size, inv].join();
+  if (sprites.has(key)) return sprites.get(key);
+  const S = 720 / 411, c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = Math.ceil(size * S);
+  g.scale(S, S);
+  const r = size / 2, far = 2000;
+  g.arc(r, r, r, 0, Math.PI * 2);
+  g.fillStyle = col(base);
+  g.fill();
+  g.clip();
+  for (const [dx, dy, blur, rgb, a] of shades) {
+    g.shadowColor = `rgba(${inv ? 255 - rgb : rgb},${inv ? 255 - rgb : rgb},${inv ? 255 - rgb : rgb},${a})`;
+    g.shadowBlur = blur * S;
+    g.shadowOffsetX = (far + dx) * S;
+    g.shadowOffsetY = dy * S;
+    g.beginPath();
+    g.rect(-far - size, -size, size * 3, size * 3);
+    g.arc(r - far, r, r, 0, Math.PI * 2, true);
+    g.fillStyle = '#000';
+    g.fill();
+  }
+  sprites.set(key, c);
+  return c;
+}
+
+function text(str, x, y, size, color, weight = 700) {
+  cx.fillStyle = color;
+  cx.font = `${weight} ${size}px system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif`;
+  cx.textAlign = 'center';
+  // 文字の縦位置を画面（CSS）と同じ計算にする
+  cx.textBaseline = 'alphabetic';
+  const m = cx.measureText(str);
+  const shift = m.fontBoundingBoxAscent ? (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 : size * .35;
+  cx.fillText(str, x, y + shift);
+}
+
+function drawFrame() {
+  if (!geo.has('main')) geo.set('main', document.querySelector('main').getBoundingClientRect());
+  const main = geo.get('main');
+  const k = main.width / 411;
+  const rect = el => {
+    const r = el.getBoundingClientRect();
+    const w = r.width / k, h = r.height / k, x = (r.left - main.left) / k, y = (r.top - main.top) / k;
+    return { x, y, w, h, mx: x + w / 2, my: y + h / 2 };
+  };
+  const box = el => geo.get(el) || (geo.set(el, rect(el)), geo.get(el));
+  const round = (b, r, color) => {
+    cx.fillStyle = color;
+    cx.beginPath();
+    if (cx.roundRect) cx.roundRect(b.x, b.y, b.w, b.h, r); else cx.rect(b.x, b.y, b.w, b.h);
+    cx.fill();
+  };
+  cx.setTransform(720 / 411, 0, 0, 720 / 411, 0, 0);
+  cx.fillStyle = col('#12141c');
+  cx.fillRect(0, 0, 412, 800);
+
+  if (state === 'done') {
+    text(`${dur}秒の結果`, 205, 310, 20, col('#9aa0b4'));
+    text(String(s.pts), 205, 390, 90, col('#eef0f6'), 900);
+    text(kind === 'renda' ? '回 連打' : '個 仕分けた', 205, 465, 22, col('#eef0f6'));
+    return;
+  }
+  for (const el of document.querySelectorAll('.hud span, .hud b')) {
+    if (el.parentElement.style.visibility === 'hidden') continue;
+    const b = box(el), big = el.tagName === 'B';
+    const red = el.id === 'time' && el.style.color;
+    text(el.textContent, b.mx, b.my, big ? 24 : 11, col(red ? '#e5383b' : big ? '#eef0f6' : '#9aa0b4'), big ? 700 : 400);
+  }
+  round(box(document.querySelector('.bar')), 4, col('#262936'));
+  const bar = box(document.querySelector('.bar'));
+  round({ ...bar, w: bar.w * (state === 'play' ? Math.max(0, endAt - performance.now()) / (dur * 1000) : 1) }, 4, col('#eef0f6'));
+
+  const circle = (el, label, ratio, shades, live) => {
+    const b = live ? rect(el) : box(el);
+    const base = el.classList.contains('b') ? '#2563eb' : '#e5383b';
+    cx.drawImage(ball(base, el.offsetWidth, shades), b.x, b.y, b.w, b.h);
+    if (label) text(label, b.mx, b.my, b.w * ratio, col('#ffffff'), 800);
+    if (el.id === 'tap' && el.classList.contains('on')) {
+      cx.fillStyle = '#ffffff33';
+      cx.beginPath();
+      cx.arc(b.mx, b.my, b.w / 2, 0, Math.PI * 2);
+      cx.fill();
+    }
+  };
+  if (kind === 'renda') circle($('tap'), '連打！', 44 / 300, [[-10, -14, 24, 0, .27], [8, 10, 18, 255, .27]]);
+  for (const el of document.querySelectorAll('.ball')) {
+    if (el.style.opacity !== '0') circle(el, inv ? '' : el.textContent, .42, [[-6, -8, 14, 0, .27], [5, 6, 10, 255, .27]], true);
+  }
+  // カウントダウン中は実際の画面と同じく玉を隠す
+  if (!$('count').hidden) {
+    const b = box($('stage'));
+    cx.fillStyle = col('#12141c');
+    cx.fillRect(b.x, b.y, b.w, b.h);
+    text($('count').textContent, b.mx, b.my, 96, col('#eef0f6'), 900);
+  }
+  const quit = box($('quit'));
+  text('やめる', quit.mx, quit.my, 13, col('#9aa0b4'), 400);
+  cx.fillRect(quit.mx - 20, quit.my + 8, 40, 1);
+  if (!document.querySelector('.bins').hidden) {
+    for (const el of document.querySelectorAll('.bin')) {
+      const b = box(el);
+      round(b, 18, el.dataset.c === 'r' ? '#e5383b' : '#2563eb');
+      if (pressed[el.dataset.c] > performance.now()) round(b, 18, '#ffffff33');
+      if (!geo.has(el.dataset.c)) geo.set(el.dataset.c, el.innerText.split('\n'));
+      const [label, key] = geo.get(el.dataset.c);
+      text(label, b.mx, b.my - 8, 24, '#ffffff', 800);
+      text(key || '', b.mx, b.my + 18, 12, '#ffffff', 400);
+    }
+  }
+  if ($('msg').textContent) {
+    const b = box($('stage'));
+    text($('msg').textContent, b.mx, b.y + 20, 18, col('#e5383b'), 800);
+  }
+}
+
+function recLoop(now = 0) {
+  // 90Hzや120Hzの画面でも平均60fpsで描く
+  if (now >= nextDraw - 4) {
+    drawFrame();
+    nextDraw = Math.max(nextDraw + 1000 / 60, now + 8);
+  }
+  recRaf = requestAnimationFrame(recLoop);
+}
+
+function recCancel() {
+  cancelAnimationFrame(recRaf);
+  clearTimeout(recTimer);
+  if (recorder) {
+    recorder.onstop = null;
+    if (recorder.state !== 'inactive') recorder.stop();
+    recorder.stream.getTracks().forEach(t => t.stop());
+  }
+  recorder = recDest = video = null;
+  $('save').hidden = true;
+}
+
+function recStart() {
+  recCancel();
+  if (!REC_OK || !recOn) return;
+  try {
+    geo.clear();
+    sprites.clear();
+    drawFrame();
+    const stream = cv.captureStream(60);
+    if (!mute) {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      ac.resume();
+      recDest = ac.createMediaStreamDestination();
+      recDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    }
+    const chunks = [];
+    recorder = new MediaRecorder(stream, { ...(REC_TYPE && { mimeType: REC_TYPE }), videoBitsPerSecond: 8e6 });
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      video = new Blob(chunks, { type: recorder.mimeType || REC_TYPE });
+      recorder.stream.getTracks().forEach(t => t.stop());
+      cancelAnimationFrame(recRaf);
+      $('save').textContent = '🎬 動画を保存';
+      $('save').disabled = false;
+    };
+    recorder.start();
+    nextDraw = 0;
+    recLoop();
+  } catch (e) { recCancel(); }
+}
+
+// 結果を1.5秒映してから録画を止める
+function recEnd() {
+  if (!recorder) return;
+  $('save').hidden = false;
+  $('save').disabled = true;
+  $('save').textContent = '動画を作成中…';
+  recTimer = setTimeout(() => recorder.stop(), 1500);
+}
+
+function saveVideo() {
+  if (!video) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(video);
+  a.download = `siwake-${Date.now()}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 function makeBall() {
@@ -167,16 +375,17 @@ function makeBall() {
   queue.push({ c, el });
 }
 
+let stageH = 0;
 function layout() {
-  const h = $('stage').clientHeight;
-  const big = Math.min(120, h * .34);
+  stageH = stageH || $('stage').clientHeight;
+  const big = Math.min(120, stageH * .34);
   let y = 8;
   queue.forEach((q, i) => {
-    const size = i === 0 ? big : big * .55;
-    q.el.style.setProperty('--s', size + 'px');
-    q.el.style.bottom = y + 'px';
-    q.el.style.opacity = y + size > h - 36 ? 0 : 1;
-    y += size + 6;
+    const scale = i === 0 ? 1 : .55;
+    q.el.style.setProperty('--s', big + 'px');
+    q.el.style.transform = `translate3d(0,${-y}px,0) scale(${scale})`;
+    q.el.style.opacity = y + big * scale > stageH - 36 ? 0 : 1;
+    y += big * scale + 6;
   });
 }
 
@@ -192,6 +401,7 @@ function start() {
   s = { pts: 0, ok: 0, ng: 0, combo: 0, max: 0 };
   lockUntil = 0;
   queue = [];
+  stageH = 0;
   $('queue').innerHTML = '';
   $('msg').textContent = '';
   show('game');
@@ -204,10 +414,12 @@ function start() {
   layout();
   hud();
   $('time').textContent = dur.toFixed(1);
+  $('time').style.color = '';
   $('fill').style.transform = 'scaleX(1)';
   let n = 3;
   $('count').hidden = false;
   $('count').textContent = n;
+  recStart();
   beep(440);
   countTimer = setInterval(() => {
     if (--n) { $('count').textContent = n; beep(440); return; }
@@ -222,8 +434,11 @@ function start() {
 
 function tick() {
   const left = Math.max(0, (endAt - performance.now()) / 1000);
-  $('time').textContent = left.toFixed(1);
-  $('time').style.color = left <= 3 ? 'var(--red)' : '';
+  const label = left.toFixed(1);
+  if ($('time').textContent !== label) {
+    $('time').textContent = label;
+    $('time').style.color = left <= 3 ? 'var(--red)' : '';
+  }
   $('fill').style.transform = `scaleX(${left / dur})`;
   if (left <= 0) return finish();
   raf = requestAnimationFrame(tick);
@@ -233,6 +448,7 @@ function sort(c) {
   const now = performance.now();
   if (kind !== 'sort' || state !== 'play' || now < lockUntil) return;
   if (now >= endAt) return finish();
+  pressed[c] = now + 100;
   if (queue[0].c !== c) {
     s.ng++;
     s.combo = 0;
@@ -255,7 +471,7 @@ function sort(c) {
   // 画面の端の外まで滑らせてから消す
   const k = Math.min(document.body.clientWidth / 411, document.body.clientHeight / 800);
   const far = document.body.clientWidth / 2 / k + el.offsetWidth;
-  el.style.transform = `translate(${c === 'r' ? -far : far}px, 40px)`;
+  el.style.transform = `translate3d(${c === 'r' ? -far : far}px, 32px, 0)`;
   setTimeout(() => el.remove(), 320);
   makeBall();
   layout();
@@ -307,6 +523,7 @@ function finish() {
   $('post').style.pointerEvents = 'none';
   setTimeout(() => { $('again').disabled = $('back').disabled = false; $('post').style.pointerEvents = ''; }, 800);
   show('result');
+  recEnd();
   document.activeElement?.blur();
 }
 
@@ -314,12 +531,15 @@ function goHome() {
   cancelAnimationFrame(raf);
   clearInterval(countTimer);
   state = 'home';
+  recCancel();
   renderHome();
   show('home');
 }
 
 $('ksort').onclick = () => { kind = 'sort'; renderHome(); };
 $('krenda').onclick = () => { kind = 'renda'; renderHome(); };
+$('recbtn').onclick = () => { recOn = !recOn; renderHome(); };
+$('save').onclick = saveVideo;
 $('start').onclick = $('again').onclick = start;
 $('back').onclick = $('quit').onclick = goHome;
 $('mute').onclick = () => { mute = !mute; renderHome(); };
@@ -372,15 +592,16 @@ function fit() {
   const k = Math.min(document.body.clientWidth / 411, document.body.clientHeight / 800);
   document.querySelector('main').style.setProperty('--k', k);
 }
-addEventListener('resize', fit);
+addEventListener('resize', () => { fit(); geo.clear(); });
 fit();
 
-window.claude?.hot?.snapshot(() => ({ kind, dur, mute, inv }));
+window.claude?.hot?.snapshot(() => ({ kind, dur, mute, inv, recOn }));
 function boot(d) {
   if (MODES.includes(d.dur)) dur = d.dur;
   if (d.kind === 'renda') kind = d.kind;
   mute = !!d.mute;
   inv = !!d.inv;
+  recOn = d.recOn !== false;
   renderHome();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
