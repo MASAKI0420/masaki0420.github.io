@@ -19,7 +19,7 @@ html.inv .bin{filter:invert(1)}
 html.inv .bin:active{filter:invert(1) brightness(.8)}
 html,body{touch-action:pan-y;overflow:hidden;overscroll-behavior:none}
 body{position:fixed;inset:0;width:100%}
-main,#stage{overflow:hidden}
+main,#stage{overflow:visible}
 #home,#result{justify-content:safe center;overflow-y:auto;gap:12px}
 #home>*,#result>*{flex-shrink:0}
 #post{display:block;width:100%;background:#000;color:#fff;text-decoration:none}
@@ -45,8 +45,11 @@ p{color:var(--sub);line-height:1.7;font-size:14px}
 #stage{flex:1;position:relative;min-height:0;touch-action:none}
 #queue{position:absolute;inset:0;pointer-events:none}
 .ball{position:absolute;left:50%;border-radius:50%;width:var(--s);height:var(--s);margin-left:calc(var(--s) / -2);display:grid;place-items:center;color:#fff;font-weight:800;font-size:calc(var(--s) * .42);box-shadow:inset -6px -8px 14px #0004,inset 5px 6px 10px #fff4;transition:bottom .08s,width .08s,height .08s}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+#tap{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:44px;font-weight:900;box-shadow:inset -10px -14px 24px #0004,inset 8px 10px 18px #fff4}
+#tap.on{filter:brightness(1.25)}
 .r{background:var(--red)}.b{background:var(--blue)}
-.fly{transition:transform .22s ease-in,opacity .22s;opacity:0}
+.fly{transition:transform .3s linear}
 #msg{position:absolute;top:8px;width:100%;text-align:center;font-weight:800;font-size:18px;pointer-events:none}
 #count{position:absolute;inset:0;display:grid;place-items:center;font-size:96px;font-weight:900;background:var(--bg)}
 .bins{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:456px;bottom:45px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -64,7 +67,8 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
 <main>
   <section class="screen" id="home">
     <h1><span style="color:var(--red)">●</span> 赤青仕分け <span style="color:var(--blue)">●</span></h1>
-    <p>赤の玉は左、青の玉は右へ。<br>スマホは画面の左半分・右半分をタッチ。<br>PCはボタンか矢印キー（← →）。<br>ミスすると −1点 ＆ 一瞬だけ操作できません。</p>
+    <div class="kinds"><button class="btn" id="ksort">仕分け</button><button class="btn" id="krenda">連打</button></div>
+    <p id="help">赤の玉は左、青の玉は右へ。<br>スマホは画面の左半分・右半分をタッチ。<br>PCはボタンか矢印キー（← →）。<br>ミスすると一瞬だけ操作できません。</p>
     <div class="modes" id="modes"></div>
     <button class="btn primary" id="start">スタート</button>
     <div style="display:flex;justify-content:center;gap:16px"><button class="link" id="mute"></button><button class="link" id="invert"></button></div>
@@ -73,11 +77,11 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
   <section class="screen" id="game" hidden style="align-items:stretch;justify-content:flex-start;gap:10px">
     <div class="hud">
       <div><span>のこり</span><b id="time"></b></div>
-      <div><span>スコア</span><b id="pts">0</b></div>
+      <div><span id="ptslabel">スコア</span><b id="pts">0</b></div>
       <div><span>コンボ</span><b id="combo">0</b></div>
     </div>
     <div class="bar"><i id="fill"></i></div>
-    <div id="stage"><div id="queue"></div><div id="msg" aria-live="polite"></div><div id="count"></div></div>
+    <div id="stage"><div id="queue"></div><div id="tap" hidden>連打！</div><div id="msg" aria-live="polite"></div><div id="count"></div></div>
     <div class="bins">
       <button class="bin r" data-c="r">←<span class="lb"> 赤</span><small>A キー</small></button>
       <button class="bin b" data-c="b"><span class="lb">青 </span>→<small>D キー</small></button>
@@ -94,7 +98,7 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
       <div><dt>ミス</dt><dd id="ng"></dd></div>
       <div><dt>正確率</dt><dd id="acc"></dd></div>
       <div><dt>最大コンボ</dt><dd id="max"></dd></div>
-      <div><dt>1秒あたりの正解</dt><dd id="speed"></dd></div>
+      <div><dt id="splabel">1秒あたりの正解</dt><dd id="speed"></dd></div>
       <div><dt>ランク</dt><dd id="rank"></dd></div>
     </dl>
     <button class="btn primary" id="again">もう一度</button>
@@ -105,7 +109,7 @@ dt{font-size:12px;color:var(--sub)}dd{font-size:20px;font-weight:700}
 <script>
 const $ = id => document.getElementById(id);
 const MODES = [10, 30, 60];
-let dur = 30, mute = false, inv = false, best = {};
+let kind = 'sort', dur = 30, mute = false, inv = false, best = {};
 let state = 'home', queue = [], s, endAt, lockUntil = 0, raf, countTimer, ac;
 
 try { best = JSON.parse(localStorage.getItem('ballsort-best')) || {}; } catch (e) {}
@@ -114,13 +118,19 @@ function show(name) {
   for (const n of ['home', 'game', 'result']) $(n).hidden = n !== name;
 }
 
+const bestKey = (m = dur) => (kind === 'renda' ? 'r' : 'n') + m;
+const sortHelp = document.getElementById('help').innerHTML;
+
 function renderHome() {
+  $('ksort').setAttribute('aria-pressed', kind === 'sort');
+  $('krenda').setAttribute('aria-pressed', kind === 'renda');
+  $('help').innerHTML = kind === 'renda' ? '制限時間内に何回タップできるかに挑戦！<br>スマホは画面のどこをタッチしてもOK。<br>PCはクリックかスペースキー。' : sortHelp;
   $('modes').innerHTML = '';
   for (const m of MODES) {
     const b = document.createElement('button');
     b.className = 'btn';
     b.setAttribute('aria-pressed', m === dur);
-    b.innerHTML = `<b>${m}秒</b><small>ベスト ${best[m] ?? '-'}</small>`;
+    b.innerHTML = `<b>${m}秒</b><small>ベスト ${best[bestKey(m)] ?? '-'}</small>`;
     b.onclick = () => { dur = m; renderHome(); };
     $('modes').append(b);
   }
@@ -185,7 +195,12 @@ function start() {
   $('queue').innerHTML = '';
   $('msg').textContent = '';
   show('game');
-  for (let i = 0; i < 7; i++) makeBall();
+  const renda = kind === 'renda';
+  if (!renda) for (let i = 0; i < 7; i++) makeBall();
+  $('tap').hidden = !renda;
+  document.querySelector('.bins').hidden = renda;
+  $('combo').parentElement.style.visibility = renda ? 'hidden' : '';
+  $('ptslabel').textContent = renda ? '回数' : '仕分けた数';
   layout();
   hud();
   $('time').textContent = dur.toFixed(1);
@@ -216,12 +231,11 @@ function tick() {
 
 function sort(c) {
   const now = performance.now();
-  if (state !== 'play' || now < lockUntil) return;
+  if (kind !== 'sort' || state !== 'play' || now < lockUntil) return;
   if (now >= endAt) return finish();
   if (queue[0].c !== c) {
     s.ng++;
     s.combo = 0;
-    s.pts = Math.max(0, s.pts - 1);
     lockUntil = now + 400;
     $('msg').textContent = 'ミス！';
     $('msg').style.color = 'var(--red)';
@@ -232,35 +246,49 @@ function sort(c) {
   s.ok++;
   s.combo++;
   s.max = Math.max(s.max, s.combo);
-  const gain = 1 + Math.min(4, Math.floor(s.combo / 10));
-  s.pts += gain;
-  $('msg').textContent = gain > 1 ? `+${gain}` : '';
+  s.pts = s.ok; // スコアは仕分けた個数
+  $('msg').textContent = '';
   $('msg').style.color = '';
   beep(c === 'r' ? 520 : 660);
   const { el } = queue.shift();
   el.classList.add('fly');
-  el.style.transform = `translate(${c === 'r' ? '-' : ''}170px, 40px)`;
-  setTimeout(() => el.remove(), 240);
+  // 画面の端の外まで滑らせてから消す
+  const k = Math.min(document.body.clientWidth / 411, document.body.clientHeight / 800);
+  const far = document.body.clientWidth / 2 / k + el.offsetWidth;
+  el.style.transform = `translate(${c === 'r' ? -far : far}px, 40px)`;
+  setTimeout(() => el.remove(), 320);
   makeBall();
   layout();
   hud();
+}
+
+function tap() {
+  if (state !== 'play') return;
+  if (performance.now() >= endAt) return finish();
+  s.ok++;
+  s.pts++;
+  hud();
+  beep(600, .04);
+  $('tap').classList.add('on');
+  setTimeout(() => $('tap').classList.remove('on'), 50);
 }
 
 function finish() {
   if (state !== 'play') return;
   state = 'done';
   cancelAnimationFrame(raf);
-  const prev = best[dur];
+  const prev = best[bestKey()];
   const isNew = s.pts > (prev ?? 0);
   if (isNew) {
-    best[dur] = s.pts;
+    best[bestKey()] = s.pts;
     try { localStorage.setItem('ballsort-best', JSON.stringify(best)); } catch (e) {}
   }
   const total = s.ok + s.ng;
   const acc = total ? s.ok / total : 0;
   const speed = s.ok / dur;
   const power = speed * acc;
-  $('rtitle').textContent = `${dur}秒の結果`;
+  $('rtitle').textContent = kind === 'renda' ? `${dur}秒連打の結果` : `${dur}秒の結果`;
+  for (const id of ['ok', 'ng', 'acc', 'max', 'rank']) $(id).parentElement.hidden = kind === 'renda';
   $('score').textContent = s.pts;
   $('best').textContent = isNew ? '🎉 自己ベスト更新！' : `自己ベスト ${prev ?? 0}`;
   $('ok').textContent = s.ok;
@@ -268,8 +296,10 @@ function finish() {
   $('acc').textContent = Math.round(acc * 100) + '%';
   $('max').textContent = s.max;
   $('speed').textContent = speed.toFixed(2);
+  $('splabel').textContent = kind === 'renda' ? '1秒あたりの回数' : '1秒あたりの正解';
+  $('speed').parentElement.style.gridColumn = kind === 'renda' ? '1 / -1' : '';
   $('rank').textContent = power >= 4 ? 'S' : power >= 3 ? 'A' : power >= 2 ? 'B' : power >= 1 ? 'C' : 'D';
-  const text = `${dur}秒で${s.ok}回仕分けました。\n#ひのかぜゲームズ #赤青仕分け\nmasaki0420.github.io/siwake.html`;
+  const text = `${dur}秒で${s.ok}回${kind === 'renda' ? '連打し' : '仕分け'}ました。\n#ひのかぜゲームズ #赤青仕分け\nmasaki0420.github.io/siwake.html`;
   $('post').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text.trim());
   beep(880, .4, 'triangle');
   // 連打の勢いで結果画面のボタンを押さないようにする
@@ -288,6 +318,8 @@ function goHome() {
   show('home');
 }
 
+$('ksort').onclick = () => { kind = 'sort'; renderHome(); };
+$('krenda').onclick = () => { kind = 'renda'; renderHome(); };
 $('start').onclick = $('again').onclick = start;
 $('back').onclick = $('quit').onclick = goHome;
 $('mute').onclick = () => { mute = !mute; renderHome(); };
@@ -300,6 +332,11 @@ for (const b of document.querySelectorAll('.bin')) {
 }
 
 addEventListener('keydown', e => {
+  if (kind === 'renda' && state === 'play' && [' ', 'Enter', 'a', 'd', 'A', 'D', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+    if (!e.repeat) tap();
+    return;
+  }
   const c = { arrowleft: 'r', a: 'r', arrowright: 'b', d: 'b' }[e.key.toLowerCase()];
   if (!c) return;
   e.preventDefault();
@@ -308,6 +345,10 @@ addEventListener('keydown', e => {
 
 // スマホ（タッチ・ペン）は画面の左半分で赤、右半分で青
 addEventListener('pointerdown', e => {
+  if (kind === 'renda') {
+    if (state === 'play' && !e.target.closest('#quit')) { e.preventDefault(); tap(); }
+    return;
+  }
   if (e.pointerType === 'mouse' || state !== 'play' || e.target.closest('#quit')) return;
   e.preventDefault();
   sort(e.clientX < innerWidth / 2 ? 'r' : 'b');
@@ -334,9 +375,10 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-window.claude?.hot?.snapshot(() => ({ dur, mute, inv }));
+window.claude?.hot?.snapshot(() => ({ kind, dur, mute, inv }));
 function boot(d) {
   if (MODES.includes(d.dur)) dur = d.dur;
+  if (d.kind === 'renda') kind = d.kind;
   mute = !!d.mute;
   inv = !!d.inv;
   renderHome();
