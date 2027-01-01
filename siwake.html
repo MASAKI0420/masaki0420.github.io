@@ -954,5 +954,20 @@ $('post').addEventListener('click', e => {
   $('xguide').hidden = !inX;
 })();
 </script>
+<!-- どの画面でも拡大できないようにする -->
+<style>*{touch-action:pan-y!important}</style>
+<script>
+(() => {
+  const stop = e => e.preventDefault();
+  const opt = { passive:false, capture:true };
+  // 2本指のピンチ（iPhone は gesture イベント）とダブルタップ
+  addEventListener('touchstart', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, opt);
+  addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, opt);
+  for (const type of ['gesturestart', 'gesturechange', 'dblclick']) addEventListener(type, stop, opt);
+  // PC の Ctrl（⌘）+ ホイール・キー操作
+  addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, opt);
+  addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', ';'].includes(e.key)) e.preventDefault(); }, opt);
+})();
+</script>
 </body>
 </html>
