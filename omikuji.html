@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>初春おみくじ</title>
+<style>
+  :root { --red:#b3261e; --gold:#c9a24b; --paper:#fffaf0; --ink:#2b2220; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:24px; padding:24px 16px; color:var(--ink);
+    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+    background:radial-gradient(circle at 50% 30%, #d6392f, #7d1610);
+  }
+  h1 { color:#fff3d6; font-size:2rem; letter-spacing:.3em; text-indent:.3em; }
+  #stage { display:flex; flex-direction:column; align-items:center; gap:28px; }
+  .box {
+    position:relative; width:120px; height:210px; margin-top:70px;
+    transform-origin:50% 60%;
+  }
+  .body {
+    position:absolute; inset:0; z-index:1; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(90deg,#8a5a24 0 22%,#c48a42 22% 78%,#7a4d1d 78%);
+    clip-path:polygon(12% 0,88% 0,100% 6%,100% 94%,88% 100%,12% 100%,0 94%,0 6%);
+  }
+  .label {
+    writing-mode:vertical-rl; background:var(--paper); padding:14px 8px;
+    font-size:1.4rem; letter-spacing:.2em; border:2px solid var(--red);
+  }
+  .stick {
+    position:absolute; left:50%; top:0; width:22px; height:90px; margin-left:-11px;
+    background:#efd9a7; border:1px solid #9b7b45; border-radius:4px;
+    writing-mode:vertical-rl; text-align:center; font-size:.85rem; line-height:20px;
+    transition:transform .6s cubic-bezier(.3,1.5,.5,1);
+  }
+  .box.shake { animation:shake .35s ease-in-out 4; }
+  .box.out .stick { transform:translateY(-70px); }
+  @keyframes shake {
+    0%,100% { transform:rotate(0); }
+    25% { transform:rotate(-18deg) translateY(-12px); }
+    75% { transform:rotate(18deg) translateY(-12px); }
+  }
+  button {
+    font:inherit; font-size:1.15rem; letter-spacing:.15em; cursor:pointer;
+    padding:12px 40px; border-radius:999px; border:2px solid #fff3d6;
+    background:var(--gold); color:var(--ink); box-shadow:0 4px 0 #0004;
+  }
+  button:active { transform:translateY(3px); box-shadow:0 1px 0 #0004; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #result {
+    width:min(360px,100%); background:var(--paper); padding:10px; border-radius:6px;
+    box-shadow:0 12px 30px #0006; animation:appear .6s ease-out;
+  }
+  .frame { border:2px solid var(--red); padding:20px 18px; text-align:center; }
+  #num { font-size:.95rem; }
+  #rank { color:var(--red); font-size:3.6rem; margin:6px 0; }
+  #message { line-height:1.8; margin-bottom:16px; }
+  dl { display:grid; grid-template-columns:5em 1fr; text-align:left; border-top:1px solid var(--gold); }
+  dt, dd { padding:8px 4px; border-bottom:1px solid var(--gold); }
+  dt { color:var(--red); font-weight:bold; }
+  #lucky { margin:14px 0 0; font-size:.95rem; }
+  [hidden] { display:none !important; }
+  @keyframes appear { from { opacity:0; transform:translateY(30px); } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+  <h1>初春おみくじ</h1>
+
+  <div id="stage">
+    <div class="box" id="box" aria-hidden="true">
+      <div class="stick" id="stick"></div>
+      <div class="body"><span class="label">御神籤</span></div>
+    </div>
+    <button id="draw">おみくじを引く</button>
+  </div>
+
+  <div id="result" aria-live="polite" hidden>
+    <div class="frame">
+      <p id="num"></p>
+      <h2 id="rank"></h2>
+      <p id="message"></p>
+      <dl id="items"></dl>
+      <p id="lucky"></p>
+    </div>
+  </div>
+
+  <button id="again" hidden>もう一度引く</button>
+
+<script>
+// weight が大きいほど出やすい
+const fortunes = [
+  { rank:"大吉", weight:16, level:0, message:"雲ひとつない初空のような運気。思い切った一歩が実を結びます。" },
+  { rank:"吉",   weight:24, level:0, message:"穏やかな追い風が吹いています。いつもの努力を続けましょう。" },
+  { rank:"中吉", weight:20, level:0, message:"よい流れの中にいます。人との縁を大切にすると運が開けます。" },
+  { rank:"小吉", weight:18, level:1, message:"小さな喜びが重なる兆し。焦らず足元を固めましょう。" },
+  { rank:"末吉", weight:14, level:1, message:"運は後から上がります。今は種をまく時です。" },
+  { rank:"凶",   weight:8,  level:2, message:"今が底、ここからは上り坂。慎重に過ごせば大丈夫。" }
+];
+
+// 各項目: [よい, ふつう, 慎重に]
+const items = {
+  "願い事": [["思うままに叶う","早めに動けば叶う"], ["時間はかかるが叶う","人の助けで叶う"], ["今は控えめに","形を変えて叶う"]],
+  "健康":   [["心身ともに軽やか","よく動くと吉"],   ["早寝を心がけよ","食べ過ぎに注意"], ["無理は禁物","休むことも大事"]],
+  "仕事・学問": [["大いに伸びる","挑戦が評価される"], ["基本を大切に","こつこつが近道"],   ["見直しを念入りに","急がば回れ"]],
+  "恋愛":   [["良縁あり","素直な言葉が届く"],     ["焦らず育てよ","身近に縁あり"],     ["自分磨きの時","早合点に注意"]],
+  "金運":   [["思わぬ実りあり","使い道も吉"],     ["堅実が一番","貯めるによし"],       ["衝動買いを控えよ","財布の紐を固く"]],
+  "旅行":   [["どの方角もよし","出会いに恵まれる"], ["計画を立てれば吉","近場がよし"],     ["余裕ある日程で","忘れ物に注意"]]
+};
+const colors = ["紅","金","白","藤色","若草色","空色","山吹色","桜色"];
+const things = ["手帳","お守り","温かいお茶","新しい靴下","鈴","みかん","ハンカチ","鉛筆"];
+
+const $ = id => document.getElementById(id);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+function drawFortune() {
+  let r = Math.random() * fortunes.reduce((sum, f) => sum + f.weight, 0);
+  return fortunes.find(f => (r -= f.weight) < 0);
+}
+
+function kanji(n) {
+  const d = ["","一","二","三","四","五","六","七","八","九"];
+  return (n >= 10 ? (n >= 20 ? d[Math.floor(n / 10)] : "") + "十" : "") + d[n % 10];
+}
+
+function showResult(fortune, number) {
+  $("num").textContent = "第" + number + "番";
+  $("rank").textContent = fortune.rank;
+  $("message").textContent = fortune.message;
+  $("items").replaceChildren(...Object.entries(items).flatMap(([name, texts]) => {
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = name;
+    dd.textContent = pick(texts[fortune.level]);
+    return [dt, dd];
+  }));
+  $("lucky").textContent = "幸運の色：" + pick(colors) + "　幸運の品：" + pick(things);
+  $("stage").hidden = true;
+  $("result").hidden = false;
+  $("again").hidden = false;
+}
+
+$("draw").addEventListener("click", () => {
+  const number = kanji(1 + Math.floor(Math.random() * 50));
+  const fortune = drawFortune();
+  $("draw").disabled = true;
+  $("stick").textContent = number + "番";
+  $("box").classList.add("shake");
+  setTimeout(() => $("box").classList.add("out"), 1450);
+  setTimeout(() => showResult(fortune, number), 2800);
+});
+
+$("again").addEventListener("click", () => {
+  $("box").classList.remove("shake", "out");
+  $("draw").disabled = false;
+  $("stage").hidden = false;
+  $("result").hidden = true;
+  $("again").hidden = true;
+});
+</script>
+</body>
+</html>
