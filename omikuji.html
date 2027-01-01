@@ -61,6 +61,9 @@
   }
   button:active { transform:translateY(3px); box-shadow:0 1px 0 #0004; }
   button:disabled { opacity:.6; cursor:wait; }
+  .actions { display:flex; gap:12px; }
+  .actions button { padding:12px 20px; white-space:nowrap; letter-spacing:.05em; }
+  #share { background:#111; color:#fff; }
   #result {
     width:100%; background:var(--paper); padding:10px; border-radius:6px;
     box-shadow:0 12px 30px #0006; animation:appear .6s ease-out;
@@ -100,7 +103,10 @@
     </div>
   </div>
 
-  <button id="again" hidden>もう一度引く</button>
+  <div class="actions" id="actions" hidden>
+    <button id="share">Xに投稿</button>
+    <button id="again">もう一度引く</button>
+  </div>
 </div>
 
 <script>
@@ -153,7 +159,8 @@ function showResult(fortune, number) {
   $("lucky").textContent = "幸運の色：" + pick(colors) + "　幸運の品：" + pick(things);
   $("stage").hidden = true;
   $("result").hidden = false;
-  $("again").hidden = false;
+  $("actions").hidden = false;
+  makeImage();
 }
 
 function fit() {
@@ -179,7 +186,74 @@ $("again").addEventListener("click", () => {
   $("draw").disabled = false;
   $("stage").hidden = false;
   $("result").hidden = true;
-  $("again").hidden = true;
+  $("actions").hidden = true;
+  shareData = null;
+});
+
+// ---- 結果の画像を作って X に投稿する ----
+let shareData = null;
+
+function makeImage() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const c = canvas.getContext("2d");
+  const font = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif';
+  const write = (text, x, y, size, color = "#2b2220", align = "center", bold = false) => {
+    c.font = (bold ? "bold " : "") + size + "px " + font;
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.fillText(text, x, y);
+  };
+
+  c.fillStyle = "#a8221a"; c.fillRect(0, 0, 1080, 1350);
+  write("初春おみくじ", 540, 130, 68, "#fff3d6");
+  c.fillStyle = "#fffaf0"; c.fillRect(70, 190, 940, 1090);
+  c.strokeStyle = "#b3261e"; c.lineWidth = 6; c.strokeRect(100, 220, 880, 1030);
+
+  write($("num").textContent, 540, 305, 40);
+  write($("rank").textContent, 540, 490, 170, "#b3261e", "center", true);
+
+  // 一言は「。」ごとに改行し、長い行はさらに折り返す
+  const lines = $("message").textContent.match(/[^。]+。?/g)
+    .flatMap(sentence => sentence.match(/.{1,21}/g));
+  lines.forEach((line, i) => write(line, 540, 575 + i * 54, 36));
+
+  const names = $("items").querySelectorAll("dt");
+  const values = $("items").querySelectorAll("dd");
+  names.forEach((name, i) => {
+    const y = 770 + i * 68;
+    write(name.textContent, 170, y, 36, "#b3261e", "left", true);
+    write(values[i].textContent, 440, y, 36, "#2b2220", "left");
+    c.fillStyle = "#c9a24b"; c.fillRect(160, y + 20, 760, 2);
+  });
+  write($("lucky").textContent, 540, 1200, 34);
+
+  const text = "初春おみくじの結果は【" + $("rank").textContent + "】でした！ #おみくじ";
+  // ボタンを押した瞬間に共有できるよう、画像は先に作っておく
+  canvas.toBlob(blob => {
+    shareData = { text, files:[new File([blob], "omikuji.png", { type:"image/png" })] };
+  }, "image/png");
+}
+
+$("share").addEventListener("click", async () => {
+  if (!shareData) return;
+  // スマホ: 共有メニューで X を選ぶと画像と文章が入る
+  if (navigator.canShare?.(shareData)) {
+    try {
+      await navigator.share(shareData);
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  // 共有できない環境: 画像を保存して投稿画面を開く
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(shareData.files[0]);
+  link.download = "omikuji.png";
+  link.click();
+  window.open("https://x.com/intent/post?text=" + encodeURIComponent(shareData.text), "_blank");
+  alert("画像を保存しました。Xの投稿画面で添付してください。");
 });
 
 // 長押しメニューを出さない
