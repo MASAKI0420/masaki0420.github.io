@@ -2,16 +2,29 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#a8221a">
 <title>初春おみくじ</title>
 <style>
   :root { --red:#b3261e; --gold:#c9a24b; --paper:#fffaf0; --ink:#2b2220; }
   * { box-sizing:border-box; margin:0; padding:0; }
+  /* 長押しでの文字選択・コピーメニュー・タップ時の色を無効にする */
+  * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+  html, body { width:100%; height:100%; overflow:hidden; overscroll-behavior:none; }
   body {
-    min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:24px; padding:24px 16px; color:var(--ink);
+    position:fixed; top:0; left:0; touch-action:none;
     font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
-    background:radial-gradient(circle at 50% 30%, #d6392f, #7d1610);
+    background-color:#a8221a;
+  }
+  html { background-color:#a8221a; }
+  /* 中身はいつも画面の中央。入りきらないときは縮小する */
+  #app {
+    position:absolute; left:50%; top:50%; width:100%; max-width:392px; padding:16px;
+    display:flex; flex-direction:column; align-items:center; gap:24px;
+    /* 背景はノッチの裏まで広げ、中身はノッチや下のバーを避ける */
+    padding-top:max(16px, env(safe-area-inset-top));
+    padding-bottom:max(16px, env(safe-area-inset-bottom));
+    transform:translate(-50%,-50%) scale(var(--scale,1));
   }
   h1 { color:#fff3d6; font-size:2rem; letter-spacing:.3em; text-indent:.3em; }
   #stage { display:flex; flex-direction:column; align-items:center; gap:28px; }
@@ -49,14 +62,14 @@
   button:active { transform:translateY(3px); box-shadow:0 1px 0 #0004; }
   button:disabled { opacity:.6; cursor:wait; }
   #result {
-    width:min(360px,100%); background:var(--paper); padding:10px; border-radius:6px;
+    width:100%; background:var(--paper); padding:10px; border-radius:6px;
     box-shadow:0 12px 30px #0006; animation:appear .6s ease-out;
   }
   .frame { border:2px solid var(--red); padding:20px 18px; text-align:center; }
   #num { font-size:.95rem; }
   #rank { color:var(--red); font-size:3.6rem; margin:6px 0; }
   #message { line-height:1.8; margin-bottom:16px; }
-  dl { display:grid; grid-template-columns:5em 1fr; text-align:left; border-top:1px solid var(--gold); }
+  dl { display:grid; grid-template-columns:6em 1fr; text-align:left; border-top:1px solid var(--gold); }
   dt, dd { padding:8px 4px; border-bottom:1px solid var(--gold); }
   dt { color:var(--red); font-weight:bold; }
   #lucky { margin:14px 0 0; font-size:.95rem; }
@@ -66,6 +79,7 @@
 </style>
 </head>
 <body>
+<div id="app">
   <h1>初春おみくじ</h1>
 
   <div id="stage">
@@ -87,6 +101,7 @@
   </div>
 
   <button id="again" hidden>もう一度引く</button>
+</div>
 
 <script>
 // weight が大きいほど出やすい
@@ -141,6 +156,14 @@ function showResult(fortune, number) {
   $("again").hidden = false;
 }
 
+function fit() {
+  const app = $("app");
+  const scale = Math.min(1, (innerWidth - 16) / app.offsetWidth, (innerHeight - 16) / app.offsetHeight);
+  app.style.transform = "translate(-50%,-50%) scale(" + scale + ")";
+}
+new ResizeObserver(fit).observe($("app"));
+addEventListener("resize", fit);
+
 $("draw").addEventListener("click", () => {
   const number = kanji(1 + Math.floor(Math.random() * 50));
   const fortune = drawFortune();
@@ -158,6 +181,21 @@ $("again").addEventListener("click", () => {
   $("result").hidden = true;
   $("again").hidden = true;
 });
+
+// 長押しメニューを出さない
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+// ピンチやダブルタップでの拡大を防ぐ（iPhone 向け）
+["gesturestart","gesturechange","dblclick"].forEach(type =>
+  document.addEventListener(type, e => e.preventDefault(), { passive:false }));
+
+// 画面に収まらないときは全体を縮小して、スクロールなしで中央に表示
+function fit() {
+  const scale = Math.min(1, window.innerHeight / $("app").offsetHeight);
+  $("app").style.setProperty("--scale", scale);
+}
+new ResizeObserver(fit).observe($("app"));
+window.addEventListener("resize", fit);
 </script>
 </body>
 </html>
