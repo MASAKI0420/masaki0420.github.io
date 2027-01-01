@@ -940,5 +940,22 @@ $('post').addEventListener('click', e => {
     '#Intent;scheme=twitter;package=com.twitter.android;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
 });
 </script>
+<!-- X のアプリ内ブラウザで開いたときの案内 -->
+<div id="xguide" role="dialog" aria-label="ブラウザで開く案内" hidden
+  style="position:fixed;inset:0;z-index:100;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px;text-align:center">
+  <div style="position:absolute;top:8px;right:20px;font-size:40px" aria-hidden="true">︙ ↑</div>
+  <p style="color:var(--text);font-size:20px;font-weight:700">︙を押して<br>「ブラウザで開く」を<br>押してください</p>
+  <button class="link" id="xskip">このまま遊ぶ</button>
+</div>
+<style>#xguide[hidden]{display:none!important}</style>
+<script>
+(() => {
+  const ua = navigator.userAgent, ref = document.referrer;
+  const inX = /Twitter/i.test(ua) || ref.startsWith('android-app://com.twitter.android') ||
+    (/Android/i.test(ua) && ref.startsWith('https://t.co/'));
+  $('xguide').hidden = !inX;
+  $('xskip').onclick = () => { $('xguide').hidden = true; };
+})();
+</script>
 </body>
 </html>
