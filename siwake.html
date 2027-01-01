@@ -164,6 +164,7 @@ const REC_OK = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStr
 const REC_TYPE = REC_OK && ['video/mp4;codecs=avc1.64002A,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
   .find(t => MediaRecorder.isTypeSupported(t)) || '';
 const pressed = {}; // 押したボタンを光らせる時間
+let keepTone = null; // 録画の音が途切れないように鳴らし続ける、聞こえない音
 let recOn = true, recDest = null, recorder = null, recRaf, recTimer, video = null;
 const cv = document.createElement('canvas');
 cv.width = 720; cv.height = 1400;
@@ -309,7 +310,8 @@ function recCancel() {
     if (recorder.state !== 'inactive') recorder.stop();
     recorder.stream.getTracks().forEach(t => t.stop());
   }
-  recorder = recDest = video = null;
+  keepTone?.stop();
+  recorder = recDest = video = keepTone = null;
   $('save').hidden = true;
 }
 
@@ -326,9 +328,15 @@ function recStart() {
       ac.resume();
       recDest = ac.createMediaStreamDestination();
       recDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+      // 効果音の合間も音声データを送り続けて、詰まりやズレを防ぐ
+      keepTone = ac.createOscillator();
+      const quiet = ac.createGain();
+      quiet.gain.value = .0001;
+      keepTone.connect(quiet).connect(recDest);
+      keepTone.start();
     }
     const chunks = [];
-    recorder = new MediaRecorder(stream, { ...(REC_TYPE && { mimeType: REC_TYPE }), videoBitsPerSecond: 8e6 });
+    recorder = new MediaRecorder(stream, { ...(REC_TYPE && { mimeType: REC_TYPE }), videoBitsPerSecond: 8e6, audioBitsPerSecond: 128000 });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
       video = new Blob(chunks, { type: recorder.mimeType || REC_TYPE });
@@ -605,6 +613,332 @@ function boot(d) {
   renderHome();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+</script>
+<!-- ===== ここからスキン機能（追加分） ===== -->
+<style>
+#skin{justify-content:safe center;overflow-y:auto;gap:10px}
+#skin>*{flex-shrink:0;width:100%}
+#skin .box{background:var(--panel);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+#skin .row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+#skin .btn{padding:8px 10px;font-size:13px;flex:1}
+#skin input[type=color]{width:52px;height:34px;border:0;background:none}
+#skin input[type=text],#skin textarea{width:100%;font:12px monospace;color:var(--text);background:var(--bg);border:1px solid #444a5e;border-radius:8px;padding:8px;user-select:text;-webkit-user-select:text}
+#skin textarea{height:70px;resize:none;word-break:break-all}
+#skin .pv{width:44px;height:44px;border-radius:50%;background-position:center;background-size:cover}
+#sk-msg{min-height:1.7em}
+</style>
+<style id="sk-style"></style>
+<script>
+(() => {
+  const KEY = 'ballsort-skin';
+  const DEF = { r: '#e5383b', b: '#2563eb', bg: '#12141c', ri: '', bi: '' };
+  const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+  let skin = { ...DEF };
+  const imgs = {};          // 読み込み済みの玉画像
+  const cache = new Map();  // 録画用の玉
+
+  // 壊れた値や想定外の値は初期値にする
+  const clean = d => {
+    const out = { ...DEF };
+    for (const k of ['bg']) if (/^#[0-9a-f]{6}$/i.test(d[k])) out[k] = d[k].toLowerCase();
+    for (const k of ['ri', 'bi']) if (IMG_RE.test(d[k])) out[k] = d[k];
+    return out;
+  };
+
+  // --- 画像を正方形のbase64にする（保存できる大きさに収まるまで縮める） ---
+  function encode(src, x, y, side, size) {
+    for (;;) {
+      const v = document.createElement('canvas');
+      v.width = v.height = size;
+      const g = v.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(src, x, y, side, side, 0, 0, size, size);
+      const url = v.toDataURL('image/webp', .92); // WebP非対応の端末ではPNGになる
+      if (url.length <= 1.5e6 || size <= 256) return url;
+      size = Math.round(size * .8);
+    }
+  }
+
+  // --- 画像の周りの余白を切り取り、初期の玉と同じ大きさにする ---
+  // 切り取る必要がなければ '' を返す
+  function trim(im) {
+    const N = 256, a = document.createElement('canvas');
+    a.width = a.height = N;
+    const g = a.getContext('2d');
+    g.drawImage(im, 0, 0, N, N);
+    const p = g.getImageData(0, 0, N, N).data;
+    const at = (x, y) => (y * N + x) * 4;
+    const corners = [at(0, 0), at(N - 1, 0), at(0, N - 1), at(N - 1, N - 1)];
+    const near = (i, j) => [0, 1, 2].every(n => Math.abs(p[i + n] - p[j + n]) < 24);
+    const clear = corners.every(i => p[i + 3] < 128);              // 透明な余白
+    const plain = corners.every(i => p[i + 3] >= 128 && near(i, 0)); // 単色の余白
+    if (!clear && !plain) return '';
+    const empty = i => p[i + 3] < 128 || (plain && near(i, 0));
+    let x0 = N, y0 = N, x1 = -1, y1 = -1;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (empty(at(x, y))) continue;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, side = Math.max(w, h);
+    // ほぼ余白なし、または中身が小さすぎる（模様の可能性がある）ときはそのまま
+    if (side > N * .97 || side < N * .4) return '';
+    // 単色の背景は、中身が丸いときだけ切り取る
+    const round = Math.abs(w - h) < side * .08 &&
+      [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].every(([x, y]) => empty(at(x, y)));
+    if (plain && !round) return '';
+    // 画質を落とさないように、元の画像から切り出す
+    const sx = im.width / N, sy = im.height / N;
+    const full = Math.round(side * Math.max(sx, sy));
+    const b = document.createElement('canvas');
+    b.width = b.height = full;
+    b.getContext('2d').drawImage(im, (x0 - (side - w) / 2) * sx, (y0 - (side - h) / 2) * sy, side * sx, side * sy, 0, 0, full, full);
+    return encode(b, 0, 0, full, Math.min(1024, full));
+  }
+
+  // --- 画面への反映 ---
+  const screen = document.createElement('section');
+  screen.className = 'screen';
+  screen.id = 'skin';
+  screen.hidden = true;
+  const side = (c, name) => `
+    <div class="box">
+      <div class="row"><b>${name}の玉</b><div class="pv" id="sk-pv-${c}"></div></div>
+      <div class="row">
+        <label class="btn">画像を選ぶ<input type="file" accept="image/*" id="sk-file-${c}" hidden></label>
+        <button class="btn" id="sk-del-${c}">画像を外す</button>
+      </div>
+      <input type="text" id="sk-b64-${c}" placeholder="画像のbase64を貼り付け" autocomplete="off">
+    </div>`;
+  screen.innerHTML = `
+    <h1>スキン</h1>
+    ${side('r', '赤')}${side('b', '青')}
+    <div class="box"><div class="row"><b>背景の色</b><input type="color" id="sk-col-bg" aria-label="背景の色"></div></div>
+    <div class="box">
+      <b style="font-size:14px">スキンコード（base64）</b>
+      <textarea id="sk-code" placeholder="コードを貼り付けて「読み込む」" spellcheck="false"></textarea>
+      <div class="row"><button class="btn" id="sk-export">書き出してコピー</button><button class="btn" id="sk-import">読み込む</button></div>
+    </div>
+    <p id="sk-msg" aria-live="polite"></p>
+    <button class="btn" id="sk-reset">初期スキンに戻す</button>
+    <button class="btn primary" id="sk-close">戻る</button>`;
+  document.querySelector('main').append(screen);
+
+  const open = document.createElement('button');
+  open.className = 'link';
+  open.textContent = 'スキン';
+  $('recbtn').parentElement.append(open);
+
+  const say = t => { $('sk-msg').textContent = t; };
+
+  function apply() {
+    const root = document.documentElement.style;
+    root.setProperty('--bg', skin.bg);
+    let css = '';
+    for (const c of ['r', 'b']) {
+      const url = skin[c + 'i'];
+      imgs[c] = null;
+      if (url) {
+        const im = new Image();
+        im.onload = () => {
+          cache.clear();
+          const cut = skin[c + 'i'] === url && trim(im);
+          if (!cut) return;
+          skin = clean({ ...skin, [c + 'i']: cut });
+          apply();
+          try { localStorage.setItem(KEY, JSON.stringify(skin)); } catch (e) {}
+        };
+        im.src = url;
+        imgs[c] = im;
+        const target = c === 'r' ? '.ball.r,#tap' : '.ball.b';
+        css += `${target}{background:url("${url}") center/cover;box-shadow:none;will-change:auto}`;
+      }
+      $('sk-pv-' + c).style.backgroundColor = url ? 'transparent' : skin[c];
+      $('sk-pv-' + c).style.backgroundImage = url ? `url("${url}")` : '';
+    }
+    $('sk-col-bg').value = skin.bg;
+    $('sk-style').textContent = css;
+    cache.clear();
+  }
+
+  function update(patch) {
+    skin = clean({ ...skin, ...patch });
+    apply();
+    try { localStorage.setItem(KEY, JSON.stringify(skin)); say(''); }
+    catch (e) { say('保存できませんでした（このページを閉じると元に戻ります）'); }
+  }
+
+  // --- 画像を正方形（最大1024px）にそろえてbase64にする ---
+  function loadImage(src, c) {
+    const im = new Image();
+    im.onload = () => {
+      const side = Math.min(im.width, im.height) || 256;
+      const size = src.startsWith('data:image/svg') ? 1024 : Math.min(1024, side);
+      update({ [c + 'i']: encode(im, (im.width - side) / 2, (im.height - side) / 2, side, size) });
+    };
+    im.onerror = () => say('画像として読み込めませんでした');
+    im.src = src;
+  }
+
+  // data: の付いていないbase64は先頭の文字から形式を判定する
+  function toDataUrl(str) {
+    const t = str.trim();
+    if (t.startsWith('data:image/')) return t;
+    const body = t.replace(/\s/g, '');
+    const type = { iVBOR: 'png', '/9j/': 'jpeg', R0lGO: 'gif', UklGR: 'webp', PHN2Z: 'svg+xml', PD94b: 'svg+xml' };
+    const head = Object.keys(type).find(h => body.startsWith(h));
+    return head ? `data:image/${type[head]};base64,${body}` : '';
+  }
+
+  for (const c of ['r', 'b']) {
+    $('sk-del-' + c).onclick = () => update({ [c + 'i']: '' });
+    $('sk-file-' + c).onchange = e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => loadImage(reader.result, c);
+      reader.readAsDataURL(file);
+    };
+    $('sk-b64-' + c).oninput = e => {
+      if (!e.target.value.trim()) return;
+      const url = toDataUrl(e.target.value);
+      e.target.value = '';
+      if (url) loadImage(url, c); else say('画像のbase64ではないようです');
+    };
+  }
+  $('sk-col-bg').oninput = e => update({ bg: e.target.value });
+
+  $('sk-export').onclick = () => {
+    const box = $('sk-code');
+    box.value = btoa(JSON.stringify(skin));
+    const manual = () => { box.select(); say('コードを選択しました。コピーしてください'); };
+    navigator.clipboard ? navigator.clipboard.writeText(box.value).then(() => say('コピーしました'), manual) : manual();
+  };
+  $('sk-import').onclick = () => {
+    try {
+      const d = JSON.parse(atob($('sk-code').value.replace(/\s/g, '')));
+      if (!d || !/^#[0-9a-f]{6}$/i.test(d.bg)) throw new Error();
+      skin = { ...DEF };
+      update(d);
+      say('読み込みました');
+    } catch (e) { say('コードが正しくありません'); }
+  };
+  $('sk-reset').onclick = () => { skin = { ...DEF }; update({}); $('sk-code').value = ''; };
+  open.onclick = () => { $('home').hidden = true; screen.hidden = false; say(''); };
+  $('sk-close').onclick = () => { screen.hidden = true; $('home').hidden = false; };
+
+  // 入力中の a / d / 矢印キーをゲーム側に取られないようにする
+  screen.addEventListener('keydown', e => e.stopPropagation());
+
+  // --- 玉の文字を消す（画像のときだけ） ---
+  const baseMakeBall = makeBall;
+  makeBall = function () {
+    baseMakeBall();
+    const q = queue[queue.length - 1];
+    if (skin[q.c + 'i']) q.el.textContent = '';
+  };
+
+  // --- 録画にもスキンを反映 ---
+  const baseBall = ball;
+  ball = function (base, size, shades) {
+    const c = base === DEF.b ? 'b' : 'r';
+    const im = imgs[c];
+    if (!im || !im.complete) return baseBall(skin[c], size, shades);
+    const key = [c, size, inv].join();
+    if (cache.has(key)) return cache.get(key);
+    const cv2 = document.createElement('canvas');
+    cv2.width = cv2.height = Math.ceil(size * 720 / 411);
+    const g = cv2.getContext('2d'), w = cv2.width;
+    g.imageSmoothingQuality = 'high';
+    g.beginPath();
+    g.arc(w / 2, w / 2, w / 2, 0, Math.PI * 2);
+    g.clip();
+    g.drawImage(im, 0, 0, w, w);
+    if (inv) {
+      g.globalCompositeOperation = 'difference';
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, w, w);
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(im, 0, 0, w, w);
+    }
+    cache.set(key, cv2);
+    return cv2;
+  };
+
+  const flip = hex => '#' + (0xffffff ^ parseInt(hex.slice(1), 16)).toString(16).padStart(6, '0');
+  const fill = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillStyle');
+  Object.defineProperty(cx, 'fillStyle', {
+    configurable: true,
+    get() { return fill.get.call(this); },
+    set(v) {
+      const map = { [DEF.bg]: skin.bg };
+      if (map[v]) v = map[v];
+      else if (inv && /^#[0-9a-f]{6}$/i.test(v) && map[flip(v)]) v = flip(map[flip(v)]);
+      fill.set.call(this, v);
+    }
+  });
+
+  try { skin = clean(JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
+  apply();
+})();
+</script>
+<!-- ===== スキン機能ここまで ===== -->
+<!-- ===== ここから動画つきポスト機能（追加分） ===== -->
+<script>
+(() => {
+  const post = $('post');
+  const note = document.createElement('p');
+  note.setAttribute('aria-live', 'polite');
+  note.hidden = true;
+  post.after(note);
+  const say = t => { note.textContent = t; note.hidden = !t; };
+
+  // 録画ができあがるまでは「作成中」にする
+  const baseEnd = recEnd;
+  recEnd = function () {
+    say('');
+    post.textContent = '𝕏にポスト';
+    baseEnd();
+    if (!recorder) return;
+    post.textContent = '動画を作成中…';
+    const done = recorder.onstop;
+    recorder.onstop = e => { done(e); post.textContent = '𝕏に動画つきでポスト'; };
+  };
+
+  post.addEventListener('click', e => {
+    if (recorder && !video) { e.preventDefault(); return; }
+    if (!video) return; // 録画OFFのときは文章だけポスト
+    const mp4 = video.type.includes('mp4');
+    const file = new File([video], `siwake-${Date.now()}.${mp4 ? 'mp4' : 'webm'}`, { type: mp4 ? 'video/mp4' : 'video/webm' });
+    const text = new URL(post.href).searchParams.get('text');
+    // スマホ・タブレットは共有メニューから動画ごと渡す
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      e.preventDefault();
+      navigator.clipboard?.writeText(text).catch(() => {});
+      say('共有先で𝕏を選んでください。文章が入らないときは貼り付けてください。');
+      navigator.share({ files: [file], text }).catch(err => {
+        if (err.name !== 'AbortError') say('共有できませんでした。「動画を保存」してから投稿に添付してください。');
+      });
+      return;
+    }
+    // それ以外は動画を保存して、投稿画面を開く
+    saveVideo();
+    say('動画を保存しました。開いた投稿画面に添付してください。');
+  });
+})();
+</script>
+<!-- ===== 動画つきポスト機能ここまで ===== -->
+<script>
+// Android で文章だけポストするときは、X アプリの投稿画面を直接開く（先頭の空行対策）
+$('post').addEventListener('click', e => {
+  if (e.defaultPrevented || video || !/Android/i.test(navigator.userAgent)) return;
+  e.preventDefault();
+  const web = $('post').href;
+  const text = new URL(web).searchParams.get('text');
+  location.href = 'intent://post?message=' + encodeURIComponent(text) +
+    '#Intent;scheme=twitter;package=com.twitter.android;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+});
 </script>
 </body>
 </html>
